@@ -123,7 +123,7 @@ export async function handleSetupCallback(callbackQueryId: string, data: string)
     } catch (err) {
       await sendMessage(
         adminId,
-        t('setup.testws_fail', lang, { error: String(err) }),
+        t('setup.testws_fail', lang, { error: String(err) }, true),
       );
     }
     return;
@@ -146,9 +146,13 @@ export async function applySetupInput(
   if (state.step === 'ws_domain') {
     const domain = text.trim().replace(/^https?:\/\//, '').replace(/\/$/, '');
     pendingSetup.set(Number(adminChatId), { step: 'ws_key', domain });
-    await sendMessage(adminChatId, t('setup.ws_ask_key', lang, { domain }), {
-      reply_markup: { force_reply: true, selective: true },
-    });
+    try {
+      await sendMessage(adminChatId, t('setup.ws_ask_key', lang, { domain }, true), {
+        reply_markup: { force_reply: true, selective: true },
+      });
+    } catch {
+      pendingSetup.delete(Number(adminChatId));
+    }
     return true;
   }
 
@@ -168,10 +172,10 @@ export async function applySetupInput(
           domain: state.domain,
           projects: projects.length,
           users: members.length,
-        }),
+        }, true),
       );
     } catch (err) {
-      await sendMessage(adminChatId, t('setup.ws_error', lang, { error: String(err) }));
+      await sendMessage(adminChatId, t('setup.ws_error', lang, { error: String(err) }, true));
     }
     return true;
   }
@@ -201,7 +205,7 @@ export async function applySetupInput(
     await updateSettings({ aiProvider: state.provider, aiApiKey: state.apiKey, aiModel: model });
     await sendMessage(
       adminChatId,
-      t('setup.ai_saved', lang, { provider: state.provider, model }),
+      t('setup.ai_saved', lang, { provider: state.provider, model }, true),
     );
     return true;
   }
@@ -225,7 +229,7 @@ export async function applySetupInput(
     const currentSettings = await getSettings();
     await updateSettings({ scanCronExpr: cronExpr });
     restartScheduler(cronExpr, currentSettings.timezone);
-    await sendMessage(adminChatId, t('setup.scan_saved', lang, { cron: cronExpr }));
+    await sendMessage(adminChatId, t('setup.scan_saved', lang, { cron: cronExpr }, true));
     return true;
   }
 
