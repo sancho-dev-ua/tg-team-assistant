@@ -55,6 +55,24 @@ export const en: Record<string, string> = {
   'scan.complete': '🌙 Nightly scan complete.\nFound {count} tasks across {chats} chats.',
   'scan.summary': 'Found {count} potential tasks across {chats} chats.',
 
+  // Admin commands
+  'admin.only': '⛔ This command is available to administrators only.',
+  'admin.team_title': '👥 <b>Bot team</b>\n\n{members}',
+  'admin.team_empty': 'No managers or administrators assigned.',
+  'admin.team_entry_admin': '🔑 Admin — {name}',
+  'admin.team_entry_manager': '👤 Manager — {name}',
+  'admin.tasks_title': '📋 <b>Pending approval: {count}</b>',
+  'admin.tasks_empty': '✅ No tasks pending approval.',
+  'admin.addmanager_ok': '✅ <b>{name}</b> is now a Manager.',
+  'admin.removemanager_ok': '✅ <b>{name}</b> role reset to User.',
+  'admin.user_not_found': '❌ User not found. They must write to the bot first.',
+  'admin.usage_addmanager': 'Usage: /addmanager @username or /addmanager 123456789',
+  'admin.usage_removemanager': 'Usage: /removemanager @username or /removemanager 123456789',
+  'admin.chats_title': '💬 <b>Observed chats</b>\n\n{list}',
+  'admin.chats_empty': 'No observed chats.',
+  'admin.chat_entry': '• <b>{title}</b>{ws}',
+  'admin.chat_ws_linked': ' → {project}',
+
   // Errors
   'error.generic': 'Something went wrong. Please try again.',
 

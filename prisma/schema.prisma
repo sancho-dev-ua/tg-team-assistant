@@ -106,8 +106,20 @@ model TaskApproval {
   reviewedAt      DateTime?
   createdAt       DateTime       @default(now())
   reviewer        SharedUser?    @relation(fields: [reviewedBy], references: [id])
+  notifications   TaskApprovalNotification[]
 
   @@map("task_approvals")
+}
+
+model TaskApprovalNotification {
+  id                  Int          @id @default(autoincrement())
+  approvalId          Int
+  recipientTelegramId BigInt
+  messageId           Int
+  approval            TaskApproval @relation(fields: [approvalId], references: [id])
+
+  @@unique([approvalId, recipientTelegramId])
+  @@map("task_approval_notifications")
 }
 
 model TaskWsProjectCache {

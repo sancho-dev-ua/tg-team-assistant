@@ -2,7 +2,7 @@ import type { Update } from 'grammy/types';
 import { db } from '@tg-team-assistant/shared';
 import { config } from '../config';
 import { answerCallbackQuery, sendMessage } from '../telegram';
-import { handleApprovalCallback, getAdminLang } from '../approval';
+import { handleApprovalCallback, getAdminLang, isApprover } from '../approval';
 import { handleSetupCallback } from './setup';
 import { t } from '../i18n';
 
@@ -11,8 +11,9 @@ export async function handleCallback(update: Update): Promise<void> {
   if (!cq || !cq.data) return;
 
   const fromId = BigInt(cq.from.id);
-  const isAdmin = fromId === config.adminTelegramId;
   const lang = await getAdminLang();
+  const approver = await isApprover(fromId);
+  const isAdmin = fromId === config.adminTelegramId;
 
   // ── task:setup:* — admin-only setup flow ─────────────────────────────────
   if (cq.data.startsWith('task:setup:')) {
@@ -24,13 +25,13 @@ export async function handleCallback(update: Update): Promise<void> {
     return;
   }
 
-  // ── task:approve / task:reject / task:edit ────────────────────────────────
+  // ── task:approve / task:reject / task:edit — admin or manager ────────────
   if (
     cq.data.startsWith('task:approve:') ||
     cq.data.startsWith('task:reject:') ||
     cq.data.startsWith('task:edit:')
   ) {
-    if (!isAdmin) {
+    if (!approver) {
       await answerCallbackQuery(cq.id, t('callback.admin_only', lang));
       return;
     }
@@ -38,7 +39,7 @@ export async function handleCallback(update: Update): Promise<void> {
     return;
   }
 
-  // ── task:observe:{chatId}:{yes|no} ────────────────────────────────────────
+  // ── task:observe:{chatId}:{yes|no} — admin only ───────────────────────────
   if (cq.data.startsWith('task:observe:')) {
     if (!isAdmin) {
       await answerCallbackQuery(cq.id, t('callback.admin_only', lang));

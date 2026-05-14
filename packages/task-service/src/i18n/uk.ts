@@ -55,6 +55,24 @@ export const uk: Record<string, string> = {
   'scan.complete': '🌙 Нічне сканування завершено.\nЗнайдено {count} завдань у {chats} чатах.',
   'scan.summary': 'Знайдено {count} потенційних завдань у {chats} чатах.',
 
+  // Admin commands
+  'admin.only': '⛔ Ця команда доступна лише адміністраторам.',
+  'admin.team_title': '👥 <b>Команда бота</b>\n\n{members}',
+  'admin.team_empty': 'Немає призначених менеджерів або адміністраторів.',
+  'admin.team_entry_admin': '🔑 Admin — {name}',
+  'admin.team_entry_manager': '👤 Manager — {name}',
+  'admin.tasks_title': '📋 <b>Очікують підтвердження: {count}</b>',
+  'admin.tasks_empty': '✅ Немає завдань, що очікують підтвердження.',
+  'admin.addmanager_ok': '✅ <b>{name}</b> тепер Менеджер.',
+  'admin.removemanager_ok': '✅ <b>{name}</b> повернуто роль Користувач.',
+  'admin.user_not_found': '❌ Користувач не знайдений. Він має спочатку написати боту.',
+  'admin.usage_addmanager': 'Використання: /addmanager @username або /addmanager 123456789',
+  'admin.usage_removemanager': 'Використання: /removemanager @username або /removemanager 123456789',
+  'admin.chats_title': '💬 <b>Спостережувані чати</b>\n\n{list}',
+  'admin.chats_empty': 'Немає спостережуваних чатів.',
+  'admin.chat_entry': '• <b>{title}</b>{ws}',
+  'admin.chat_ws_linked': ' → {project}',
+
   // Errors
   'error.generic': 'Щось пішло не так. Спробуйте ще раз.',
 
