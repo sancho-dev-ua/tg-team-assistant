@@ -1,7 +1,7 @@
 export const uk: Record<string, string> = {
   // Start / help
-  'start.welcome': 'Вітаю! Я допоможу створювати завдання у Worksection прямо з Telegram.',
-  'start.help': 'Надішліть мені повідомлення або перешліть його — я витягну завдання.',
+  'start.welcome': 'Вітаю! Я допоможу створювати завдання у Worksection прямо з Telegram.\n\nНадішліть мені повідомлення або перешліть його — я витягну завдання та надішлю на підтвердження.\n\n<b>Команди:</b>\n/help — показати цю довідку\n/language — змінити мову (uk / en)\n/setup — налаштувати Worksection, AI провайдер, розклад',
+  'start.help': '<b>Доступні команди:</b>\n/language — змінити мову (uk / en)\n/setup — налаштувати Worksection, AI провайдер, розклад\n/team — адміністратори та менеджери\n/tasks — черга на підтвердження\n/chats — спостережувані групові чати\n/addmanager @username — надати роль Менеджера\n/removemanager @username — забрати роль Менеджера\n\nАбо просто надішліть/перешліть будь-яке повідомлення — я автоматично витягну завдання.',
 
   // Approval card fields
   'approval.new_task': 'Нове завдання',

@@ -55,3 +55,10 @@ export function getMe(): Promise<{ id: number; username: string; first_name: str
 export async function deleteMessage(chatId: bigint | number, messageId: number): Promise<void> {
   await call('deleteMessage', { chat_id: Number(chatId), message_id: messageId }).catch(() => undefined);
 }
+
+export async function setMyCommands(
+  commands: { command: string; description: string }[],
+  scope: Record<string, unknown> = { type: 'default' },
+): Promise<void> {
+  await call('setMyCommands', { commands, scope });
+}

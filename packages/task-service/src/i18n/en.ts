@@ -1,7 +1,7 @@
 export const en: Record<string, string> = {
   // Start / help
-  'start.welcome': 'Hello! I help create tasks in Worksection directly from Telegram.',
-  'start.help': 'Send me a message or forward one — I will extract the tasks.',
+  'start.welcome': 'Hello! I help create tasks in Worksection directly from Telegram.\n\nSend me a message or forward one — I will extract the task and send it for approval.\n\n<b>Commands:</b>\n/help — show this message\n/language — switch language (uk / en)\n/setup — configure Worksection, AI provider, schedule',
+  'start.help': '<b>Available commands:</b>\n/language — switch language (uk / en)\n/setup — configure Worksection, AI provider, schedule\n/team — show admins and managers\n/tasks — pending approval queue\n/chats — observed group chats\n/addmanager @username — grant Manager role\n/removemanager @username — revoke Manager role\n\nOr just send/forward any message — I will extract tasks automatically.',
 
   // Approval card fields
   'approval.new_task': 'New Task',

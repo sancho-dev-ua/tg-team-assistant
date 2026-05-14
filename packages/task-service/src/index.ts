@@ -3,8 +3,9 @@ import Fastify from 'fastify';
 import { eventsRoutes } from './routes/events';
 import { apiRoutes } from './routes/api';
 import { startScheduler } from './scheduler';
-import { getMe } from './telegram';
+import { getMe, setMyCommands } from './telegram';
 import { setBotInfo } from './handlers/message';
+import { config } from './config';
 
 const PORT = Number(process.env.PORT ?? 3001);
 
@@ -22,6 +23,32 @@ async function boot() {
     app.log.info(`Bot identity: @${me.username} (id=${me.id})`);
   } catch (err) {
     app.log.warn({ err }, 'Could not fetch bot info — mention detection disabled');
+  }
+
+  // Register bot command menu
+  try {
+    const publicCommands = [
+      { command: 'start', description: 'Welcome message' },
+      { command: 'help', description: 'Show help' },
+      { command: 'language', description: 'Switch language (uk / en)' },
+    ];
+    const adminCommands = [
+      ...publicCommands,
+      { command: 'setup', description: 'Configure bot (WS, AI, schedule)' },
+      { command: 'team', description: 'Show admins and managers' },
+      { command: 'tasks', description: 'List pending approval tasks' },
+      { command: 'chats', description: 'List observed chats' },
+      { command: 'addmanager', description: 'Grant Manager role' },
+      { command: 'removemanager', description: 'Revoke Manager role' },
+    ];
+    await setMyCommands(publicCommands);
+    await setMyCommands(adminCommands, {
+      type: 'chat',
+      chat_id: Number(config.adminTelegramId),
+    });
+    app.log.info('Bot commands registered');
+  } catch (err) {
+    app.log.warn({ err }, 'Could not register bot commands');
   }
 
   // Start nightly scan scheduler

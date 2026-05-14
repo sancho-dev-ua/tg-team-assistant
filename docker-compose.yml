@@ -12,8 +12,6 @@ services:
     build:
       context: .
       dockerfile: packages/task-service/Dockerfile
-    ports:
-      - "3001:3001"
     env_file: .env
     volumes:
       - ./data:/app/data
