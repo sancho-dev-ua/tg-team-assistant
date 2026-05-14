@@ -2,44 +2,28 @@ import { createHash } from 'crypto';
 import { getSettings } from './settings';
 import { db } from '@tg-team-assistant/shared';
 
-async function wsHash(page: string): Promise<string> {
-  const { wsAdminKey } = await getSettings();
-  return createHash('md5').update(page + wsAdminKey).digest('hex');
-}
+// Worksection Admin API v2: https://{domain}/api/admin/v2/?action=...&hash=MD5(params+key)
+async function wsCall<T>(action: string, params: Record<string, string> = {}): Promise<T> {
+  const { wsDomain, wsAdminKey } = await getSettings();
+  const allParams = { action, ...params };
 
-async function wsBase(): Promise<string> {
-  const { wsDomain } = await getSettings();
-  return `https://${wsDomain}`;
-}
+  // Hash = MD5(raw_param_string + api_key), where raw_param_string = "key=val&key=val"
+  const rawParamStr = Object.entries(allParams).map(([k, v]) => `${k}=${v}`).join('&');
+  const hash = createHash('md5').update(rawParamStr + wsAdminKey).digest('hex');
 
-async function wsGet<T>(action: string, params: Record<string, string> = {}): Promise<T> {
-  const page = `/api/v2/${action}/`;
-  const [base, hash] = await Promise.all([wsBase(), wsHash(page)]);
-  const qs = new URLSearchParams(params).toString();
-  const url = `${base}${page}?${qs ? qs + '&' : ''}hash=${hash}`;
+  const url = `https://${wsDomain}/api/admin/v2/?${new URLSearchParams({ ...allParams, hash })}`;
   const res = await fetch(url);
   return res.json() as Promise<T>;
 }
 
-async function wsPost<T>(action: string, params: Record<string, string> = {}): Promise<T> {
-  const page = `/api/v2/${action}/`;
-  const [base, hash] = await Promise.all([wsBase(), wsHash(page)]);
-  const body = new URLSearchParams({ ...params, hash });
-  const res = await fetch(`${base}${page}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: body.toString(),
-  });
-  return res.json() as Promise<T>;
-}
-
 export interface WsProject {
-  id: string;
+  id: number;
   name: string;
-  status: string;
+  status: string | null;
 }
 
 export interface WsMember {
+  id: number;
   email: string;
   name: string;
 }
@@ -55,12 +39,12 @@ interface WsSingleResponse<T> {
 }
 
 export async function getProjects(): Promise<WsProject[]> {
-  const res = await wsGet<WsListResponse<WsProject>>('getprojects');
+  const res = await wsCall<WsListResponse<WsProject>>('get_projects');
   return res.data ?? [];
 }
 
 export async function getMembers(): Promise<WsMember[]> {
-  const res = await wsGet<WsListResponse<WsMember>>('getusers');
+  const res = await wsCall<WsListResponse<WsMember>>('get_members');
   return res.data ?? [];
 }
 
@@ -70,9 +54,9 @@ export async function refreshCache(): Promise<void> {
   await Promise.all([
     ...projects.map((p) =>
       db.taskWsProjectCache.upsert({
-        where: { wsId: p.id },
-        update: { name: p.name, status: p.status },
-        create: { wsId: p.id, name: p.name, status: p.status, members: '[]' },
+        where: { wsId: String(p.id) },
+        update: { name: p.name, status: p.status ?? '' },
+        create: { wsId: String(p.id), name: p.name, status: p.status ?? '', members: '[]' },
       }),
     ),
     ...members.map((m) =>
@@ -97,7 +81,7 @@ export interface CreateTaskParams {
 
 export async function createTask(params: CreateTaskParams): Promise<{ id: string }> {
   const body: Record<string, string> = {
-    page: `/projects/${params.projectId}/`,
+    id_project: params.projectId,
     title: params.title,
   };
   if (params.description) body.text = params.description;
@@ -106,9 +90,9 @@ export async function createTask(params: CreateTaskParams): Promise<{ id: string
   if (params.dateEnd) body.date_end = params.dateEnd;
   if (params.priority != null) body.priority = String(params.priority);
 
-  const res = await wsPost<WsSingleResponse<{ id: string }>>('addtask', body);
+  const res = await wsCall<WsSingleResponse<{ id: string }>>('add_task', body);
   if (res.status !== 'ok' || !res.data) {
-    throw new Error(`WS addtask failed: ${JSON.stringify(res)}`);
+    throw new Error(`WS add_task failed: ${JSON.stringify(res)}`);
   }
   return res.data;
 }
