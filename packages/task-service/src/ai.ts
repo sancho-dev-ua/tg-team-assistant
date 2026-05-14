@@ -106,14 +106,28 @@ Analyze the message and extract task information. Reply ONLY with JSON:
 Priority: 10=low, 50=normal, 100=high.
 Set isTask=true if the message describes, requests, or instructs any work to be done.
 Only match projects and assignees from the lists above — never invent values.
-Names in the message may be in different grammatical forms (e.g. Ukrainian/Russian inflected cases like "Наталії" = "Наталія"). Match them to the closest name in the assignee list regardless of case endings. When matched, always return BOTH the full name and email from the list.
-Use description to capture any context, details, or instructions from the message beyond what fits in the title. Prefer a non-null description when the message contains more than just the title.
+Names may appear in inflected forms (e.g. "Наталії" → "Наталія", "Олексія" → "Олексій"). Match to the closest name in the list; always return BOTH the full name and email from the list.
+title: short imperative phrase describing the core work (e.g. "Провести аудит сайту"). Do NOT include assignee or requester names in the title.
+description: clean restatement of what needs to be done, written as a task description. Do NOT copy the original message verbatim. Omit phrases like "create a task for X" or "please do". If nothing useful beyond the title, use null.
 
 Message:
 ${text}`;
 
   const raw = await callAI(prompt, 512);
   const parsed = parseJsonBlock<Partial<ExtractedTask>>(raw, {});
+
+  // Server-side fallback: if AI matched a name but dropped the email, look it up in cache
+  let assigneeName = parsed.assigneeName ?? undefined;
+  let assigneeEmail = parsed.assigneeEmail ?? undefined;
+  if (assigneeName && !assigneeEmail) {
+    const users = await db.taskWsUserCache.findMany();
+    const needle = assigneeName.split(' ')[0].toLowerCase();
+    const match = users.find((u) => u.name.toLowerCase().startsWith(needle));
+    if (match) {
+      assigneeName = match.name;
+      assigneeEmail = match.email;
+    }
+  }
 
   return {
     isTask: parsed.isTask ?? false,
@@ -122,8 +136,8 @@ ${text}`;
     description: parsed.description ?? undefined,
     projectId: parsed.projectId ?? undefined,
     projectName: parsed.projectName ?? undefined,
-    assigneeEmail: parsed.assigneeEmail ?? undefined,
-    assigneeName: parsed.assigneeName ?? undefined,
+    assigneeEmail,
+    assigneeName,
     dateEnd: parsed.dateEnd ?? undefined,
     priority: parsed.priority ?? undefined,
   };
