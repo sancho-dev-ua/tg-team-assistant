@@ -6,6 +6,7 @@ import { sendMessage } from '../telegram';
 import { extractTask } from '../ai';
 import { sendApprovalCard, applyEdit, pendingEdits } from '../approval';
 import { sendSetupMenu, applySetupInput, pendingSetup } from './setup';
+import { handleTeam, handleTasks, handleChats, handleAddManager, handleRemoveManager } from './admin';
 import { t } from '../i18n';
 
 // Set at startup via setBotInfo()
@@ -58,6 +59,7 @@ function forwardSourceName(msg: Message): string | undefined {
 export async function handleMessage(update: Update): Promise<void> {
   const msg = update.message;
   if (!msg || !msg.text) return;
+  const text = msg.text;           // narrowed to string; used throughout
   const from = msg.from;
   if (!from) return;
 
@@ -65,40 +67,48 @@ export async function handleMessage(update: Update): Promise<void> {
   const fromId = BigInt(from.id);
   const isAdmin = fromId === config.adminTelegramId;
 
-  if (msg.text.startsWith('/start')) {
+  if (text.startsWith('/start')) {
     const user = await upsertUser(from);
     const lang = user.language as Lang;
     await sendMessage(msg.chat.id, `${t('start.welcome', lang)}\n\n${t('start.help', lang)}`);
     return;
   }
 
-  if (msg.text.startsWith('/help')) {
+  if (text.startsWith('/help')) {
     const user = await upsertUser(from);
     const lang = user.language as Lang;
     await sendMessage(msg.chat.id, t('start.help', lang));
     return;
   }
 
-  // /setup — admin only
-  if (msg.text.startsWith('/setup')) {
+  // ── Admin-only commands ───────────────────────────────────────────────────
+  const ADMIN_PREFIXES = ['/setup', '/team', '/tasks', '/chats', '/addmanager', '/removemanager'];
+  if (ADMIN_PREFIXES.some((p) => text.startsWith(p))) {
     if (!isAdmin) {
-      await sendMessage(msg.chat.id, t('setup.admin_only', 'uk'));
+      await sendMessage(msg.chat.id, t('admin.only', 'uk'));
       return;
     }
-    const user = await upsertUser(from);
-    await sendSetupMenu(msg.chat.id, user.language as Lang);
+    await upsertUser(from);
+    if (text.startsWith('/setup')) {
+      const user = await db.sharedUser.findUnique({ where: { telegramId: fromId } });
+      await sendSetupMenu(msg.chat.id, (user?.language ?? 'uk') as Lang);
+    } else if (text.startsWith('/team'))          { await handleTeam(msg); }
+    else if (text.startsWith('/tasks'))           { await handleTasks(msg); }
+    else if (text.startsWith('/chats'))           { await handleChats(msg); }
+    else if (text.startsWith('/addmanager'))      { await handleAddManager(msg); }
+    else if (text.startsWith('/removemanager'))   { await handleRemoveManager(msg); }
     return;
   }
 
   // Admin pending-setup input (highest priority before task extraction)
   if (isAdmin && isPrivate && pendingSetup.has(Number(config.adminTelegramId))) {
-    const handled = await applySetupInput(config.adminTelegramId, msg.text, msg.message_id);
+    const handled = await applySetupInput(config.adminTelegramId, text, msg.message_id);
     if (handled) return;
   }
 
   // Admin pending-edit reply
   if (isAdmin && isPrivate && pendingEdits.has(Number(config.adminTelegramId))) {
-    const handled = await applyEdit(config.adminTelegramId, msg.text);
+    const handled = await applyEdit(config.adminTelegramId, text);
     if (handled) return;
   }
 
@@ -107,7 +117,7 @@ export async function handleMessage(update: Update): Promise<void> {
       await storeGroupMessage(msg);
       return;
     }
-    const cleanText = msg.text.replace(new RegExp(`@${botUsername}`, 'gi'), '').trim();
+    const cleanText = text.replace(new RegExp(`@${botUsername}`, 'gi'), '').trim();
     if (!cleanText) return;
     await processTaskMessage(cleanText, msg, 'MENTION', from);
     return;
@@ -118,9 +128,9 @@ export async function handleMessage(update: Update): Promise<void> {
     !!msgRecord.forward_origin || !!msgRecord.forward_from || !!msgRecord.forward_from_chat;
 
   if (isForward) {
-    await processTaskMessage(msg.text, msg, 'FORWARD', from, forwardSourceName(msg));
+    await processTaskMessage(text, msg, 'FORWARD', from, forwardSourceName(msg));
   } else {
-    await processTaskMessage(msg.text, msg, 'DM', from);
+    await processTaskMessage(text, msg, 'DM', from);
   }
 }
 
