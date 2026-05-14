@@ -58,8 +58,9 @@ function forwardSourceName(msg: Message): string | undefined {
 
 export async function handleMessage(update: Update): Promise<void> {
   const msg = update.message;
-  if (!msg || !msg.text) return;
-  const text = msg.text;           // narrowed to string; used throughout
+  if (!msg) return;
+  const text = msg.text || (msg as unknown as Record<string, unknown>).caption as string | undefined;
+  if (!text) return;
   const from = msg.from;
   if (!from) return;
 
@@ -154,9 +155,15 @@ export async function handleMessage(update: Update): Promise<void> {
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function isBotMentioned(msg: Message): boolean {
-  return (msg.entities ?? []).some((e) => {
-    if (e.type === 'mention' && msg.text) {
-      return msg.text.slice(e.offset, e.offset + e.length) === `@${botUsername}`;
+  const msgRecord = msg as unknown as Record<string, unknown>;
+  const fullText = msg.text || msgRecord.caption as string | undefined;
+  const entities = [
+    ...(msg.entities ?? []),
+    ...((msgRecord.caption_entities as typeof msg.entities) ?? []),
+  ];
+  return entities.some((e) => {
+    if (e.type === 'mention' && fullText) {
+      return fullText.slice(e.offset, e.offset + e.length) === `@${botUsername}`;
     }
     if (e.type === 'text_mention') {
       const user = (e as unknown as Record<string, unknown>).user as { id: number } | undefined;
@@ -167,7 +174,8 @@ function isBotMentioned(msg: Message): boolean {
 }
 
 async function storeGroupMessage(msg: Message): Promise<void> {
-  if (!msg.text) return;
+  const text = msg.text || (msg as unknown as Record<string, unknown>).caption as string | undefined;
+  if (!text) return;
   try {
     await db.taskIncomingMessage.upsert({
       where: { chatId_messageId: { chatId: BigInt(msg.chat.id), messageId: msg.message_id } },
@@ -177,7 +185,7 @@ async function storeGroupMessage(msg: Message): Promise<void> {
         messageId: msg.message_id,
         fromId: msg.from ? BigInt(msg.from.id) : null,
         fromName: msg.from?.first_name,
-        text: msg.text,
+        text,
       },
     });
   } catch {
