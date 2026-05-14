@@ -51,6 +51,7 @@ describe('getSettings() fallback logic', () => {
   });
 
   it('DB values override env vars when present', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     mockFindUnique.mockResolvedValue({
       id: 1,
       wsDomain: 'db.worksection.com',
@@ -60,7 +61,7 @@ describe('getSettings() fallback logic', () => {
       aiApiKey: 'db-anthropic-key',
       scanCronExpr: '0 8 * * 1-5',
       timezone: 'UTC',
-    });
+    } as any);
     const s = await getSettings();
     expect(s.wsDomain).toBe('db.worksection.com');
     expect(s.wsAdminKey).toBe('db-ws-key');
@@ -71,6 +72,7 @@ describe('getSettings() fallback logic', () => {
   });
 
   it('uses openai model from env when provider is openai and DB model is null', async () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
     mockFindUnique.mockResolvedValue({
       id: 1,
       wsDomain: null,
@@ -78,9 +80,9 @@ describe('getSettings() fallback logic', () => {
       aiProvider: 'openai',
       aiModel: null,
       aiApiKey: null,
-      scanCronExpr: null,
-      timezone: null,
-    });
+      scanCronExpr: '0 20 * * *',
+      timezone: 'Europe/Kyiv',
+    } as any);
     const s = await getSettings();
     expect(s.aiProvider).toBe('openai');
     expect(s.aiModel).toBe('gpt-4o-mini');
