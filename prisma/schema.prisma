@@ -1,0 +1,122 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// ── Shared ───────────────────────────────────────────────────────────────────
+
+enum Role {
+  ADMIN
+  MANAGER
+  USER
+}
+
+model SharedUser {
+  id            Int            @id @default(autoincrement())
+  telegramId    BigInt         @unique
+  username      String?
+  firstName     String?
+  language      String         @default("uk")
+  role          Role           @default(USER)
+  createdAt     DateTime       @default(now())
+  taskApprovals TaskApproval[]
+
+  @@map("shared_users")
+}
+
+model SharedChat {
+  id             Int       @id @default(autoincrement())
+  telegramChatId BigInt    @unique
+  title          String?
+  type           String
+  isObserved     Boolean   @default(false)
+  wsProjectId    String?
+  wsProjectName  String?
+  lastScannedAt  DateTime?
+  addedAt        DateTime  @default(now())
+
+  @@map("shared_chats")
+}
+
+model BotSettings {
+  id           Int    @id @default(1)
+  scanCronExpr String @default("0 20 * * *")
+  timezone     String @default("Europe/Kyiv")
+}
+
+// ── Task Service ─────────────────────────────────────────────────────────────
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum SourceType {
+  DM
+  FORWARD
+  MENTION
+  NIGHTLY_SCAN
+}
+
+model TaskIncomingMessage {
+  id         Int      @id @default(autoincrement())
+  chatId     BigInt
+  messageId  Int
+  fromId     BigInt?
+  fromName   String?
+  text       String
+  receivedAt DateTime @default(now())
+  processed  Boolean  @default(false)
+
+  @@unique([chatId, messageId])
+  @@map("task_incoming_messages")
+}
+
+model TaskApproval {
+  id              Int            @id @default(autoincrement())
+  status          ApprovalStatus @default(PENDING)
+  title           String
+  description     String?
+  wsProjectId     String?
+  wsProjectName   String?
+  wsAssigneeEmail String?
+  wsAssigneeName  String?
+  dateStart       String?
+  dateEnd         String?
+  priority        Int?
+  sourceType      SourceType
+  sourceChatId    BigInt?
+  sourceMessageId Int?
+  sourceText      String
+  aiConfidence    Float?
+  approvalMsgId   Int?
+  reviewedBy      Int?
+  reviewedAt      DateTime?
+  createdAt       DateTime       @default(now())
+  reviewer        SharedUser?    @relation(fields: [reviewedBy], references: [id])
+
+  @@map("task_approvals")
+}
+
+model TaskWsProjectCache {
+  wsId      String   @id
+  name      String
+  status    String
+  members   String
+  updatedAt DateTime @updatedAt
+
+  @@map("task_ws_project_cache")
+}
+
+model TaskWsUserCache {
+  email     String   @id
+  name      String
+  updatedAt DateTime @updatedAt
+
+  @@map("task_ws_user_cache")
+}

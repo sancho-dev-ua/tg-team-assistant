@@ -1,0 +1,28 @@
+services:
+  gateway:
+    build:
+      context: .
+      dockerfile: packages/gateway/Dockerfile
+    env_file: .env
+    restart: unless-stopped
+    depends_on:
+      - task-service
+
+  task-service:
+    build:
+      context: .
+      dockerfile: packages/task-service/Dockerfile
+    ports:
+      - "3001:3001"
+    env_file: .env
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
+
+  # notify-service:   # future
+  #   build:
+  #     context: .
+  #     dockerfile: packages/notify-service/Dockerfile
+  #   env_file: .env
+  #   depends_on:
+  #     - task-service
