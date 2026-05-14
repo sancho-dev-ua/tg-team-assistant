@@ -6,6 +6,8 @@ import { startScheduler } from './scheduler';
 import { getMe, setMyCommands } from './telegram';
 import { setBotInfo } from './handlers/message';
 import { config } from './config';
+import { getSettings } from './settings';
+import { refreshCache } from './worksection';
 
 const PORT = Number(process.env.PORT ?? 3001);
 
@@ -49,6 +51,17 @@ async function boot() {
     app.log.info('Bot commands registered');
   } catch (err) {
     app.log.warn({ err }, 'Could not register bot commands');
+  }
+
+  // Warm up Worksection cache if credentials are available
+  try {
+    const settings = await getSettings();
+    if (settings.wsDomain && settings.wsAdminKey) {
+      await refreshCache();
+      app.log.info('Worksection cache refreshed');
+    }
+  } catch (err) {
+    app.log.warn({ err }, 'Could not refresh Worksection cache on startup');
   }
 
   // Start nightly scan scheduler
