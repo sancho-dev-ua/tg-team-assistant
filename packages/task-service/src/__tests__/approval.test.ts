@@ -15,6 +15,7 @@ function makeTask(overrides: Partial<TaskApproval> = {}): TaskApproval {
     dateEnd: null,
     priority: null,
     sourceType: 'DM',
+    sourceForwardFrom: null,
     sourceChatId: BigInt(100),
     sourceMessageId: 1,
     sourceText: 'Fix login bug',

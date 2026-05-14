@@ -36,9 +36,12 @@ async function getApproverIds(): Promise<bigint[]> {
 
 export function buildCardText(task: TaskApproval, lang: Lang = 'uk'): string {
   const sourceKey = `approval.source.${task.sourceType.toLowerCase()}`;
+  const sourceLine = task.sourceType === 'FORWARD' && task.sourceForwardFrom
+    ? `${t(sourceKey, lang)} <b>${task.sourceForwardFrom}</b>`
+    : t(sourceKey, lang);
   const lines = [
     `<b>${t('approval.new_task', lang)} #${task.id}</b>`,
-    `<i>${t(sourceKey, lang)}</i>`,
+    `<i>${sourceLine}</i>`,
     '',
     `<b>${t('approval.title', lang)}:</b> ${task.title}`,
   ];

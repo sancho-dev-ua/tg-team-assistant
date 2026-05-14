@@ -97,6 +97,7 @@ model TaskApproval {
   dateEnd         String?
   priority        Int?
   sourceType      SourceType
+  sourceForwardFrom String?
   sourceChatId    BigInt?
   sourceMessageId Int?
   sourceText      String

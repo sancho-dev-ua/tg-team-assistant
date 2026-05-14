@@ -14,6 +14,7 @@ vi.mock('../config', () => ({
   config: {
     wsDomain: 'env.worksection.com',
     wsAdminKey: 'env-ws-key',
+    aiProvider: 'anthropic',
     anthropicApiKey: 'env-anthropic-key',
     claudeModel: 'claude-haiku-4-5-20251001',
     openaiApiKey: 'env-openai-key',
