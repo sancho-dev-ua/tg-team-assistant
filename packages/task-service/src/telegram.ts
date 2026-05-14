@@ -51,3 +51,7 @@ export function answerCallbackQuery(callbackQueryId: string, text?: string): Pro
 export function getMe(): Promise<{ id: number; username: string; first_name: string }> {
   return call('getMe', {}) as Promise<{ id: number; username: string; first_name: string }>;
 }
+
+export async function deleteMessage(chatId: bigint | number, messageId: number): Promise<void> {
+  await call('deleteMessage', { chat_id: Number(chatId), message_id: messageId }).catch(() => undefined);
+}

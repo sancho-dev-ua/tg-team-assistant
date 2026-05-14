@@ -5,6 +5,7 @@ import { config } from '../config';
 import { sendMessage } from '../telegram';
 import { extractTask } from '../ai';
 import { sendApprovalCard, applyEdit, pendingEdits } from '../approval';
+import { sendSetupMenu, applySetupInput, pendingSetup } from './setup';
 import { t } from '../i18n';
 
 // Set at startup via setBotInfo()
@@ -78,7 +79,24 @@ export async function handleMessage(update: Update): Promise<void> {
     return;
   }
 
-  // Admin pending-edit reply (check before anything else in private)
+  // /setup — admin only
+  if (msg.text.startsWith('/setup')) {
+    if (!isAdmin) {
+      await sendMessage(msg.chat.id, t('setup.admin_only', 'uk'));
+      return;
+    }
+    const user = await upsertUser(from);
+    await sendSetupMenu(msg.chat.id, user.language as Lang);
+    return;
+  }
+
+  // Admin pending-setup input (highest priority before task extraction)
+  if (isAdmin && isPrivate && pendingSetup.has(Number(config.adminTelegramId))) {
+    const handled = await applySetupInput(config.adminTelegramId, msg.text, msg.message_id);
+    if (handled) return;
+  }
+
+  // Admin pending-edit reply
   if (isAdmin && isPrivate && pendingEdits.has(Number(config.adminTelegramId))) {
     const handled = await applyEdit(config.adminTelegramId, msg.text);
     if (handled) return;

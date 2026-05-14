@@ -1,8 +1,34 @@
 import Anthropic from '@anthropic-ai/sdk';
-import { config } from './config';
+import OpenAI from 'openai';
+import { getSettings } from './settings';
 import { db } from '@tg-team-assistant/shared';
 
-const anthropic = new Anthropic({ apiKey: config.anthropicApiKey });
+// ── Common AI call ────────────────────────────────────────────────────────────
+
+async function callAI(prompt: string, maxTokens = 512): Promise<string> {
+  const settings = await getSettings();
+
+  if (settings.aiProvider === 'openai') {
+    const client = new OpenAI({ apiKey: settings.aiApiKey });
+    const response = await client.chat.completions.create({
+      model: settings.aiModel,
+      max_tokens: maxTokens,
+      messages: [{ role: 'user', content: prompt }],
+    });
+    return response.choices[0]?.message.content ?? '';
+  }
+
+  // Anthropic (default)
+  const client = new Anthropic({ apiKey: settings.aiApiKey });
+  const response = await client.messages.create({
+    model: settings.aiModel,
+    max_tokens: maxTokens,
+    messages: [{ role: 'user', content: prompt }],
+  });
+  return response.content[0].type === 'text' ? response.content[0].text : '';
+}
+
+// ── Types ─────────────────────────────────────────────────────────────────────
 
 export interface ExtractedTask {
   isTask: boolean;
@@ -20,6 +46,8 @@ export interface ExtractedTask {
 export interface BatchExtractedTask extends ExtractedTask {
   sourceText: string;
 }
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
 
 async function buildWsContext(): Promise<string> {
   const [projects, users] = await Promise.all([
@@ -40,6 +68,8 @@ function parseJsonBlock<T>(text: string, fallback: T): T {
   }
 }
 
+// ── Single message extraction ─────────────────────────────────────────────────
+
 export async function extractTask(
   text: string,
   opts: { forwardFrom?: string; source?: string } = {},
@@ -54,7 +84,7 @@ export async function extractTask(
     .filter(Boolean)
     .join('\n');
 
-  const userContent = `Today: ${today}
+  const prompt = `Today: ${today}
 ${contextLines}
 
 ${wsContext}
@@ -80,13 +110,7 @@ Only match projects and assignees from the lists above — never invent values.
 Message:
 ${text}`;
 
-  const response = await anthropic.messages.create({
-    model: config.claudeModel,
-    max_tokens: 512,
-    messages: [{ role: 'user', content: userContent }],
-  });
-
-  const raw = response.content[0].type === 'text' ? response.content[0].text : '{}';
+  const raw = await callAI(prompt, 512);
   const parsed = parseJsonBlock<Partial<ExtractedTask>>(raw, {});
 
   return {
@@ -103,6 +127,8 @@ ${text}`;
   };
 }
 
+// ── Batch extraction (nightly scan) ──────────────────────────────────────────
+
 export async function extractTasksBatch(
   messages: Array<{ text: string; fromName?: string }>,
 ): Promise<BatchExtractedTask[]> {
@@ -111,7 +137,7 @@ export async function extractTasksBatch(
   const wsContext = await buildWsContext();
   const today = new Date().toISOString().slice(0, 10);
 
-  const userContent = `Today: ${today}
+  const prompt = `Today: ${today}
 
 ${wsContext}
 
@@ -137,12 +163,6 @@ Return [] if no tasks are found. Only match projects and assignees from the list
 Messages:
 ${JSON.stringify(messages, null, 2)}`;
 
-  const response = await anthropic.messages.create({
-    model: config.claudeModel,
-    max_tokens: 2048,
-    messages: [{ role: 'user', content: userContent }],
-  });
-
-  const raw = response.content[0].type === 'text' ? response.content[0].text : '[]';
+  const raw = await callAI(prompt, 2048);
   return parseJsonBlock<BatchExtractedTask[]>(raw, []);
 }

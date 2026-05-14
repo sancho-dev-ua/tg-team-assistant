@@ -43,9 +43,16 @@ model SharedChat {
 }
 
 model BotSettings {
-  id           Int    @id @default(1)
-  scanCronExpr String @default("0 20 * * *")
-  timezone     String @default("Europe/Kyiv")
+  id           Int     @id @default(1)
+  scanCronExpr String  @default("0 20 * * *")
+  timezone     String  @default("Europe/Kyiv")
+  // Worksection (override env vars)
+  wsDomain     String?
+  wsAdminKey   String?
+  // AI provider (override env vars)
+  aiProvider   String  @default("anthropic")
+  aiModel      String?
+  aiApiKey     String?
 }
 
 // ── Task Service ─────────────────────────────────────────────────────────────

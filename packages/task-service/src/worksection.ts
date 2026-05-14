@@ -1,25 +1,31 @@
 import { createHash } from 'crypto';
-import { config } from './config';
+import { getSettings } from './settings';
 import { db } from '@tg-team-assistant/shared';
 
-function wsHash(page: string): string {
-  return createHash('md5').update(page + config.wsAdminKey).digest('hex');
+async function wsHash(page: string): Promise<string> {
+  const { wsAdminKey } = await getSettings();
+  return createHash('md5').update(page + wsAdminKey).digest('hex');
+}
+
+async function wsBase(): Promise<string> {
+  const { wsDomain } = await getSettings();
+  return `https://${wsDomain}`;
 }
 
 async function wsGet<T>(action: string, params: Record<string, string> = {}): Promise<T> {
   const page = `/api/v2/${action}/`;
+  const [base, hash] = await Promise.all([wsBase(), wsHash(page)]);
   const qs = new URLSearchParams(params).toString();
-  const hash = wsHash(page);
-  const url = `https://${config.wsDomain}${page}?${qs ? qs + '&' : ''}hash=${hash}`;
+  const url = `${base}${page}?${qs ? qs + '&' : ''}hash=${hash}`;
   const res = await fetch(url);
   return res.json() as Promise<T>;
 }
 
 async function wsPost<T>(action: string, params: Record<string, string> = {}): Promise<T> {
   const page = `/api/v2/${action}/`;
-  const hash = wsHash(page);
+  const [base, hash] = await Promise.all([wsBase(), wsHash(page)]);
   const body = new URLSearchParams({ ...params, hash });
-  const res = await fetch(`https://${config.wsDomain}${page}`, {
+  const res = await fetch(`${base}${page}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: body.toString(),
