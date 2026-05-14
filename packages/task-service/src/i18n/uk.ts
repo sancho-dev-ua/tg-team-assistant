@@ -57,4 +57,39 @@ export const uk: Record<string, string> = {
 
   // Errors
   'error.generic': 'Щось пішло не так. Спробуйте ще раз.',
+
+  // Setup menu
+  'setup.title': '⚙️ <b>Конфігурація бота</b>\n\n{lines}',
+  'setup.ws_ok': '🔌 Worksection: ✅ {domain}',
+  'setup.ws_none': '🔌 Worksection: ❌ не налаштовано',
+  'setup.ai_status': '🤖 AI: {provider} / {model}',
+  'setup.scan_status': '🕐 Розклад: <code>{cron}</code> ({tz})',
+  'setup.btn_ws': '🔌 Worksection',
+  'setup.btn_ai': '🤖 AI провайдер',
+  'setup.btn_scan': '🕐 Розклад',
+  'setup.btn_testws': '🧪 Тест WS',
+  'setup.admin_only': '⛔ Команди налаштування доступні лише адміністратору.',
+
+  // Worksection setup flow
+  'setup.ws_ask_domain': 'Введіть домен Worksection:\n<i>наприклад: myteam.worksection.com</i>',
+  'setup.ws_ask_key': 'Введіть API ключ адміністратора для <b>{domain}</b>:\n⚠️ Ключ зберігається у базі даних.',
+  'setup.ws_saved': '✅ Worksection налаштовано: <b>{domain}</b>\nПроєктів: {projects}, Користувачів: {users}',
+  'setup.ws_error': '❌ Помилка підключення: {error}\nПеревірте домен та ключ.',
+
+  // AI provider setup flow
+  'setup.ai_choose': 'Оберіть AI провайдера:',
+  'setup.ai_btn_anthropic': 'Anthropic (Claude)',
+  'setup.ai_btn_openai': 'OpenAI (GPT)',
+  'setup.ai_ask_key': 'Введіть API ключ <b>{provider}</b>:\n⚠️ Ключ зберігається у базі даних.',
+  'setup.ai_ask_model': 'Введіть назву моделі для <b>{provider}</b>:\n<i>Claude: claude-haiku-4-5-20251001, claude-sonnet-4-6\nOpenAI: gpt-4o-mini, gpt-4o</i>\n\nАбо /skip для стандартної моделі.',
+  'setup.ai_saved': '✅ AI налаштовано: <b>{provider}</b> / <code>{model}</code>',
+
+  // Scan schedule setup flow
+  'setup.scan_ask_cron': 'Поточний розклад: <code>{cron}</code>\n\nВведіть новий cron вираз або /skip для збереження поточного:',
+  'setup.scan_saved': '✅ Розклад оновлено: <code>{cron}</code>',
+  'setup.scan_invalid': '❌ Невірний cron вираз. Спробуйте ще раз.',
+
+  // WS connection test
+  'setup.testws_ok': '✅ З\'єднання успішне.\nПроєктів: {projects}, Користувачів: {users}',
+  'setup.testws_fail': '❌ Тест невдалий: {error}',
 };

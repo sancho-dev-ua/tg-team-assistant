@@ -1,0 +1,39 @@
+import { db } from '@tg-team-assistant/shared';
+import { config } from './config';
+
+export type AIProvider = 'anthropic' | 'openai';
+
+export interface RuntimeSettings {
+  wsDomain: string;
+  wsAdminKey: string;
+  aiProvider: AIProvider;
+  aiModel: string;
+  aiApiKey: string;
+  scanCronExpr: string;
+  timezone: string;
+}
+
+export async function getSettings(): Promise<RuntimeSettings> {
+  const s = await db.botSettings.findUnique({ where: { id: 1 } }).catch(() => null);
+  const provider = (s?.aiProvider ?? 'anthropic') as AIProvider;
+
+  return {
+    wsDomain: s?.wsDomain || config.wsDomain,
+    wsAdminKey: s?.wsAdminKey || config.wsAdminKey,
+    aiProvider: provider,
+    aiModel: s?.aiModel || (provider === 'openai' ? config.openaiModel : config.claudeModel),
+    aiApiKey: s?.aiApiKey || (provider === 'openai' ? config.openaiApiKey : config.anthropicApiKey),
+    scanCronExpr: s?.scanCronExpr || '0 20 * * *',
+    timezone: s?.timezone || config.timezone,
+  };
+}
+
+export async function updateSettings(
+  data: Partial<Omit<RuntimeSettings, 'aiProvider'> & { aiProvider: string }>,
+): Promise<void> {
+  await db.botSettings.upsert({
+    where: { id: 1 },
+    update: data,
+    create: { id: 1, ...data },
+  });
+}

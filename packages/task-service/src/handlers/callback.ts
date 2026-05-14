@@ -3,6 +3,7 @@ import { db } from '@tg-team-assistant/shared';
 import { config } from '../config';
 import { answerCallbackQuery, sendMessage } from '../telegram';
 import { handleApprovalCallback, getAdminLang } from '../approval';
+import { handleSetupCallback } from './setup';
 import { t } from '../i18n';
 
 export async function handleCallback(update: Update): Promise<void> {
@@ -12,6 +13,16 @@ export async function handleCallback(update: Update): Promise<void> {
   const fromId = BigInt(cq.from.id);
   const isAdmin = fromId === config.adminTelegramId;
   const lang = await getAdminLang();
+
+  // ── task:setup:* — admin-only setup flow ─────────────────────────────────
+  if (cq.data.startsWith('task:setup:')) {
+    if (!isAdmin) {
+      await answerCallbackQuery(cq.id, t('callback.admin_only', lang));
+      return;
+    }
+    await handleSetupCallback(cq.id, cq.data);
+    return;
+  }
 
   // ── task:approve / task:reject / task:edit ────────────────────────────────
   if (

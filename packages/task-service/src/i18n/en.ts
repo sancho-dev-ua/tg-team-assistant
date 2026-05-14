@@ -57,4 +57,39 @@ export const en: Record<string, string> = {
 
   // Errors
   'error.generic': 'Something went wrong. Please try again.',
+
+  // Setup menu
+  'setup.title': '⚙️ <b>Bot Configuration</b>\n\n{lines}',
+  'setup.ws_ok': '🔌 Worksection: ✅ {domain}',
+  'setup.ws_none': '🔌 Worksection: ❌ not configured',
+  'setup.ai_status': '🤖 AI: {provider} / {model}',
+  'setup.scan_status': '🕐 Schedule: <code>{cron}</code> ({tz})',
+  'setup.btn_ws': '🔌 Worksection',
+  'setup.btn_ai': '🤖 AI provider',
+  'setup.btn_scan': '🕐 Schedule',
+  'setup.btn_testws': '🧪 Test WS',
+  'setup.admin_only': '⛔ Setup commands are available to the administrator only.',
+
+  // Worksection setup flow
+  'setup.ws_ask_domain': 'Enter the Worksection domain:\n<i>e.g. myteam.worksection.com</i>',
+  'setup.ws_ask_key': 'Enter the administrator API key for <b>{domain}</b>:\n⚠️ The key is stored in the database.',
+  'setup.ws_saved': '✅ Worksection configured: <b>{domain}</b>\nProjects: {projects}, Users: {users}',
+  'setup.ws_error': '❌ Connection error: {error}\nCheck the domain and key.',
+
+  // AI provider setup flow
+  'setup.ai_choose': 'Choose an AI provider:',
+  'setup.ai_btn_anthropic': 'Anthropic (Claude)',
+  'setup.ai_btn_openai': 'OpenAI (GPT)',
+  'setup.ai_ask_key': 'Enter the <b>{provider}</b> API key:\n⚠️ The key is stored in the database.',
+  'setup.ai_ask_model': 'Enter the model name for <b>{provider}</b>:\n<i>Claude: claude-haiku-4-5-20251001, claude-sonnet-4-6\nOpenAI: gpt-4o-mini, gpt-4o</i>\n\nOr /skip for the default model.',
+  'setup.ai_saved': '✅ AI configured: <b>{provider}</b> / <code>{model}</code>',
+
+  // Scan schedule setup flow
+  'setup.scan_ask_cron': 'Current schedule: <code>{cron}</code>\n\nEnter a new cron expression or /skip to keep the current one:',
+  'setup.scan_saved': '✅ Schedule updated: <code>{cron}</code>',
+  'setup.scan_invalid': '❌ Invalid cron expression. Please try again.',
+
+  // WS connection test
+  'setup.testws_ok': '✅ Connection successful.\nProjects: {projects}, Users: {users}',
+  'setup.testws_fail': '❌ Test failed: {error}',
 };

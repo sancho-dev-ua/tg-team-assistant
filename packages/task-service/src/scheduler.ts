@@ -1,6 +1,7 @@
 import cron from 'node-cron';
 import { db } from '@tg-team-assistant/shared';
 import { config } from './config';
+import { getSettings } from './settings';
 import { extractTasksBatch } from './ai';
 import { sendApprovalCard, getAdminLang } from './approval';
 import { sendMessage } from './telegram';
@@ -8,6 +9,8 @@ import { refreshCache } from './worksection';
 import { t } from './i18n';
 
 const DEFAULT_CRON = '0 20 * * *';
+
+// ── Nightly scan ──────────────────────────────────────────────────────────────
 
 export async function runNightlyScan(): Promise<void> {
   console.log('[scheduler] Starting nightly scan');
@@ -100,26 +103,36 @@ export async function runNightlyScan(): Promise<void> {
   console.log(`[scheduler] Scan complete — ${totalTasks} tasks queued`);
 }
 
-export async function startScheduler(): Promise<void> {
-  let cronExpr = DEFAULT_CRON;
+// ── Cron lifecycle ────────────────────────────────────────────────────────────
 
-  try {
-    const settings = await db.botSettings.findUnique({ where: { id: 1 } });
-    if (settings?.scanCronExpr) cronExpr = settings.scanCronExpr;
-  } catch {
-    // DB not ready yet — fall through to default
+let currentTask: cron.ScheduledTask | null = null;
+
+function scheduleScan(cronExpr: string, timezone: string): void {
+  if (currentTask) {
+    currentTask.stop();
+    currentTask = null;
   }
+  currentTask = cron.schedule(
+    cronExpr,
+    () => { runNightlyScan().catch((err) => console.error('[scheduler] Scan error:', err)); },
+    { timezone },
+  );
+  console.log(`[scheduler] Scheduled: ${cronExpr} (${timezone})`);
+}
+
+export async function startScheduler(): Promise<void> {
+  const settings = await getSettings();
+  let cronExpr = settings.scanCronExpr || DEFAULT_CRON;
 
   if (!cron.validate(cronExpr)) {
     console.warn(`[scheduler] Invalid cron "${cronExpr}", using default`);
     cronExpr = DEFAULT_CRON;
   }
 
-  cron.schedule(
-    cronExpr,
-    () => { runNightlyScan().catch((err) => console.error('[scheduler] Scan error:', err)); },
-    { timezone: config.timezone },
-  );
+  scheduleScan(cronExpr, settings.timezone);
+}
 
-  console.log(`[scheduler] Nightly scan scheduled: ${cronExpr} (${config.timezone})`);
+export function restartScheduler(cronExpr: string, timezone: string): void {
+  if (!cron.validate(cronExpr)) throw new Error(`Invalid cron expression: "${cronExpr}"`);
+  scheduleScan(cronExpr, timezone);
 }
