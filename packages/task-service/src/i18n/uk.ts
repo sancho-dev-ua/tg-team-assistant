@@ -73,6 +73,11 @@ export const uk: Record<string, string> = {
   'admin.chat_entry': '• <b>{title}</b>{ws}',
   'admin.chat_ws_linked': ' → {project}',
 
+  // Language switch
+  'language.set': '✅ Мову змінено на <b>Українську</b>.',
+  'language.invalid': 'Непідтримувана мова. Доступні: <code>uk</code>, <code>en</code>',
+  'language.usage': 'Використання: /language uk або /language en',
+
   // Errors
   'error.generic': 'Щось пішло не так. Спробуйте ще раз.',
 

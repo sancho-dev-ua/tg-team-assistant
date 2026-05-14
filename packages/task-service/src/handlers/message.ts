@@ -81,6 +81,23 @@ export async function handleMessage(update: Update): Promise<void> {
     return;
   }
 
+  if (text.startsWith('/language')) {
+    const user = await upsertUser(from);
+    const lang = user.language as Lang;
+    const arg = text.split(/\s+/)[1]?.toLowerCase();
+    if (!arg) {
+      await sendMessage(msg.chat.id, t('language.usage', lang));
+      return;
+    }
+    if (arg !== 'uk' && arg !== 'en') {
+      await sendMessage(msg.chat.id, t('language.invalid', lang));
+      return;
+    }
+    await db.sharedUser.update({ where: { telegramId: fromId }, data: { language: arg } });
+    await sendMessage(msg.chat.id, t('language.set', arg));
+    return;
+  }
+
   // ── Admin-only commands ───────────────────────────────────────────────────
   const ADMIN_PREFIXES = ['/setup', '/team', '/tasks', '/chats', '/addmanager', '/removemanager'];
   if (ADMIN_PREFIXES.some((p) => text.startsWith(p))) {

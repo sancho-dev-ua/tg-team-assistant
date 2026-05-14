@@ -73,6 +73,11 @@ export const en: Record<string, string> = {
   'admin.chat_entry': '• <b>{title}</b>{ws}',
   'admin.chat_ws_linked': ' → {project}',
 
+  // Language switch
+  'language.set': '✅ Language changed to <b>English</b>.',
+  'language.invalid': 'Unsupported language. Available: <code>uk</code>, <code>en</code>',
+  'language.usage': 'Usage: /language uk or /language en',
+
   // Errors
   'error.generic': 'Something went wrong. Please try again.',
 
