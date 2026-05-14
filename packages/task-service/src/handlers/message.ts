@@ -229,6 +229,7 @@ async function processTaskMessage(
       dateEnd: extracted.dateEnd,
       priority: extracted.priority,
       sourceType,
+      sourceForwardFrom: forwardFrom ?? null,
       sourceChatId: BigInt(msg.chat.id),
       sourceMessageId: msg.message_id,
       sourceText: text.slice(0, 1000),
