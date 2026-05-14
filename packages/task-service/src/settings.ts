@@ -15,7 +15,7 @@ export interface RuntimeSettings {
 
 export async function getSettings(): Promise<RuntimeSettings> {
   const s = await db.botSettings.findUnique({ where: { id: 1 } }).catch(() => null);
-  const provider = (s?.aiProvider ?? 'anthropic') as AIProvider;
+  const provider = (s?.aiProvider ?? config.aiProvider) as AIProvider;
 
   return {
     wsDomain: s?.wsDomain || config.wsDomain,

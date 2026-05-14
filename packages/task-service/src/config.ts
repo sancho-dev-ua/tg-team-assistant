@@ -2,6 +2,8 @@ export const config = {
   telegramToken: process.env.TELEGRAM_BOT_TOKEN ?? '',
   adminTelegramId: BigInt(process.env.ADMIN_TELEGRAM_ID ?? '0'),
   internalSecret: process.env.INTERNAL_SECRET ?? '',
+  // AI provider
+  aiProvider: (process.env.AI_PROVIDER ?? 'anthropic') as 'anthropic' | 'openai',
   // Anthropic
   anthropicApiKey: process.env.ANTHROPIC_API_KEY ?? '',
   claudeModel: process.env.CLAUDE_MODEL ?? 'claude-haiku-4-5-20251001',
