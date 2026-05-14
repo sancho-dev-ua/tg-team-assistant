@@ -106,7 +106,7 @@ Analyze the message and extract task information. Reply ONLY with JSON:
 Priority: 10=low, 50=normal, 100=high.
 Set isTask=false if the message is not a work task.
 Only match projects and assignees from the lists above — never invent values.
-If you identify an assignee, you MUST return their email from the list above. If you cannot find an exact or close match, return null for both assigneeEmail and assigneeName.
+If you identify an assignee by name (even just a first name), find the best matching person in the assignee list and return BOTH their full name and email. Only return null for assignee if no reasonable match exists at all.
 
 Message:
 ${text}`;
