@@ -104,9 +104,10 @@ Analyze the message and extract task information. Reply ONLY with JSON:
 }
 
 Priority: 10=low, 50=normal, 100=high.
-Set isTask=false if the message is not a work task.
+Set isTask=true if the message describes, requests, or instructs any work to be done.
 Only match projects and assignees from the lists above — never invent values.
-If you identify an assignee by name (even just a first name), find the best matching person in the assignee list and return BOTH their full name and email. Only return null for assignee if no reasonable match exists at all.
+Names in the message may be in different grammatical forms (e.g. Ukrainian/Russian inflected cases like "Наталії" = "Наталія"). Match them to the closest name in the assignee list regardless of case endings. When matched, always return BOTH the full name and email from the list.
+Use description to capture any context, details, or instructions from the message beyond what fits in the title. Prefer a non-null description when the message contains more than just the title.
 
 Message:
 ${text}`;
