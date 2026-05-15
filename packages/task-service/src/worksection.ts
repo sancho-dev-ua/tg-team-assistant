@@ -7,12 +7,15 @@ async function wsCall<T>(action: string, params: Record<string, string> = {}): P
   const { wsDomain, wsAdminKey } = await getSettings();
   const allParams = { action, ...params };
 
-  // Hash = MD5(raw_param_string + api_key), raw values (not URL-encoded)
-  // Matches Worksection PHP example: md5($query_params . $api_key)
+  // Hash = MD5(raw_param_string + api_key), raw values (not URL-encoded).
+  // IMPORTANT: The URL must also use the raw (non-encoded) param string.
+  // Worksection verifies the hash against the literal query string it receives,
+  // so URL-encoding the values (via URLSearchParams) would cause a mismatch
+  // because Worksection re-encodes after decoding before computing its hash.
   const rawParamStr = Object.entries(allParams).map(([k, v]) => `${k}=${v}`).join('&');
   const hash = createHash('md5').update(rawParamStr + wsAdminKey).digest('hex');
 
-  const url = `https://${wsDomain}/api/admin/v2/?${new URLSearchParams({ ...allParams, hash })}`;
+  const url = `https://${wsDomain}/api/admin/v2/?${rawParamStr}&hash=${hash}`;
   const res = await fetch(url);
   return res.json() as Promise<T>;
 }
