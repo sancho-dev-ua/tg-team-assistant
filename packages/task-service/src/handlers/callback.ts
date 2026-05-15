@@ -25,11 +25,14 @@ export async function handleCallback(update: Update): Promise<void> {
     return;
   }
 
-  // ── task:approve / task:reject / task:edit — admin or manager ────────────
+  // ── task:approve / task:reject / task:edit / task:pickproject / task:setproject / task:card — admin or manager ────────────
   if (
     cq.data.startsWith('task:approve:') ||
     cq.data.startsWith('task:reject:') ||
-    cq.data.startsWith('task:edit:')
+    cq.data.startsWith('task:edit:') ||
+    cq.data.startsWith('task:pickproject:') ||
+    cq.data.startsWith('task:setproject:') ||
+    cq.data.startsWith('task:card:')
   ) {
     if (!approver) {
       await answerCallbackQuery(cq.id, t('callback.admin_only', lang));
