@@ -44,7 +44,7 @@ export async function getProjects(): Promise<WsProject[]> {
 }
 
 export async function getMembers(): Promise<WsMember[]> {
-  const res = await wsCall<WsListResponse<WsMember>>('get_members');
+  const res = await wsCall<WsListResponse<WsMember>>('get_users');
   return res.data ?? [];
 }
 
