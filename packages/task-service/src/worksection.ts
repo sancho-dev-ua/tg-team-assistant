@@ -7,17 +7,17 @@ async function wsCall<T>(action: string, params: Record<string, string> = {}): P
   const { wsDomain, wsAdminKey } = await getSettings();
   const allParams = { action, ...params };
 
-  // Hash = MD5(raw_param_string + api_key), where raw_param_string = "key=val&key=val"
-  const rawParamStr = Object.entries(allParams).map(([k, v]) => `${k}=${v}`).join('&');
-  const hash = createHash('md5').update(rawParamStr + wsAdminKey).digest('hex');
+  // Hash = MD5(url_encoded_param_string + api_key)
+  // Worksection receives the URL-encoded query string and hashes it server-side,
+  // so we must hash the same encoded form (not the raw decoded values).
+  const qs = new URLSearchParams(allParams);
+  const encodedParamStr = qs.toString();
+  const hash = createHash('md5').update(encodedParamStr + wsAdminKey).digest('hex');
 
-  const url = `https://${wsDomain}/api/admin/v2/?${new URLSearchParams({ ...allParams, hash })}`;
-  console.log('[wsCall] action=%s rawParamStr=%s', action, rawParamStr);
-  console.log('[wsCall] url=%s', url);
+  qs.set('hash', hash);
+  const url = `https://${wsDomain}/api/admin/v2/?${qs}`;
   const res = await fetch(url);
-  const json = await res.json();
-  console.log('[wsCall] response=%s', JSON.stringify(json).slice(0, 500));
-  return json as T;
+  return res.json() as Promise<T>;
 }
 
 export interface WsProject {
