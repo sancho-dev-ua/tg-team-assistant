@@ -19,11 +19,16 @@ export const uk: Record<string, string> = {
   'approval.btn_approve': '✅ Підтвердити',
   'approval.btn_edit': '✏️ Редагувати',
   'approval.btn_reject': '❌ Відхилити',
+  'approval.btn_select_project': '📂 Вибрати проєкт',
+  'approval.btn_change_project': '📂 Змінити проєкт',
+  'approval.btn_back': '← Назад',
 
   // Approval callback toasts
   'approval.not_found': 'Завдання не знайдено',
   'approval.already_processed': 'Завдання вже оброблено',
-  'approval.no_project': '⚠️ Спочатку вкажіть проєкт через «Редагувати»',
+  'approval.no_project': '⚠️ Спочатку оберіть проєкт',
+  'approval.no_projects': '⚠️ Список проєктів порожній — оновіть налаштування WS',
+  'approval.project_set': '✅ Проєкт встановлено',
   'approval.ws_error': '❌ Помилка Worksection — спробуйте ще раз',
   'approval.approved_toast': '✅ Завдання створено у Worksection',
   'approval.rejected_toast': '❌ Відхилено',

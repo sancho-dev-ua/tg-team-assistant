@@ -41,6 +41,18 @@ export function editMessageText(
   });
 }
 
+export function editMessageReplyMarkup(
+  chatId: bigint | number,
+  messageId: number,
+  replyMarkup: Record<string, unknown>,
+): Promise<unknown> {
+  return call('editMessageReplyMarkup', {
+    chat_id: Number(chatId),
+    message_id: messageId,
+    reply_markup: replyMarkup,
+  });
+}
+
 export function answerCallbackQuery(callbackQueryId: string, text?: string): Promise<unknown> {
   return call('answerCallbackQuery', {
     callback_query_id: callbackQueryId,
