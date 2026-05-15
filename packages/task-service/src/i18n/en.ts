@@ -1,7 +1,10 @@
 export const en: Record<string, string> = {
   // Start / help
-  'start.welcome': 'Hello! I help create tasks in Worksection directly from Telegram.\n\nSend me a message or forward one — I will extract the task and send it for approval.\n\n<b>Commands:</b>\n/help — show this message\n/language — switch language (uk / en)\n/setup — configure Worksection, AI provider, schedule',
-  'start.help': '<b>Available commands:</b>\n/language — switch language (uk / en)\n/setup — configure Worksection, AI provider, schedule\n/team — show admins and managers\n/tasks — pending approval queue\n/chats — observed group chats\n/addmanager @username — grant Manager role\n/removemanager @username — revoke Manager role\n\nOr just send/forward any message — I will extract tasks automatically.',
+  'start.welcome': 'Hello! I help create tasks in Worksection directly from Telegram.\n\nSend me a message or forward one — I will extract the task and send it for approval.',
+  'start.help': '<b>Available commands:</b>\n/language — switch language (uk / en)\n/setup — configure Worksection, AI provider, schedule\n/team — show admins and managers\n/tasks — pending approval queue\n/chats — observed group chats\n/pending — unassigned users\n/sync — re-sync roles from Worksection\n\nOr just send/forward any message — I will extract tasks automatically.',
+  'start.welcome_member': 'Hello! I help create tasks in Worksection directly from Telegram.\n\nSend me a message or forward one — I will extract the task and send it for your confirmation.',
+  'start.help_member': '<b>Available commands:</b>\n/language — switch language (uk / en)\n\nOr just send/forward any message — I will extract tasks automatically.',
+  'start.welcome_pending': '⏳ Your account is not yet linked to Worksection.\n\nA manager has been notified. Once your Telegram account is found in Worksection, you will receive a confirmation and can start submitting tasks.',
 
   // Approval card fields
   'approval.new_task': 'New Task',
@@ -27,8 +30,11 @@ export const en: Record<string, string> = {
   'verify.rejected_notice': '❌ Your task <b>{title}</b> was rejected by the manager.',
 
   // UNASSIGNED user messages
-  'user.unassigned': '⏳ Your account is not yet linked to Worksection. A manager has been notified to assign your role.',
-  'user.unassigned_manager': '⚠️ New user {mention}({name}) is not found in Worksection. Assign their role with /addmanager.',
+  'user.unassigned': '⏳ Your account is not yet linked to Worksection. A manager has been notified.',
+  'user.unassigned_manager': '⚠️ New user {mention}({name}) is not found in Worksection. Use /pending to manage unassigned users.',
+  'user.role_assigned_team': '✅ Your account has been linked to Worksection as <b>Team Member</b>.\nYou can now submit tasks.',
+  'user.role_assigned_client': '✅ Your account has been linked to Worksection as <b>Client</b>.\nYou can now submit tasks.',
+  'user.role_promoted_manager': '✅ You have been granted <b>Manager</b> access.\nYou can now approve tasks and manage the team.',
 
   // Approval card buttons
   'approval.btn_approve': '✅ Approve',
@@ -76,22 +82,27 @@ export const en: Record<string, string> = {
   'scan.summary': 'Found {count} potential tasks across {chats} chats.',
 
   // Admin commands
-  'admin.only': '⛔ This command is available to administrators only.',
+  'admin.only': '⛔ This command is available to managers only.',
   'admin.team_title': '👥 <b>Bot team</b>\n\n{members}',
   'admin.team_empty': 'No managers or administrators assigned.',
   'admin.team_entry_admin': '🔑 Admin — {name}',
   'admin.team_entry_manager': '👤 Manager — {name}',
   'admin.tasks_title': '📋 <b>Pending approval: {count}</b>',
   'admin.tasks_empty': '✅ No tasks pending approval.',
-  'admin.addmanager_ok': '✅ <b>{name}</b> is now a Manager.',
-  'admin.removemanager_ok': '✅ <b>{name}</b> role reset to User.',
-  'admin.user_not_found': '❌ User not found. They must write to the bot first.',
-  'admin.usage_addmanager': 'Usage: /addmanager @username or /addmanager 123456789',
-  'admin.usage_removemanager': 'Usage: /removemanager @username or /removemanager 123456789',
+  'admin.user_not_found': '❌ User not found.',
   'admin.chats_title': '💬 <b>Observed chats</b>\n\n{list}',
   'admin.chats_empty': 'No observed chats.',
   'admin.chat_entry': '• <b>{title}</b>{ws}',
   'admin.chat_ws_linked': ' → {project}',
+  'admin.pending_title': '👥 <b>Unassigned users: {count}</b>',
+  'admin.pending_empty': '✅ No unassigned users.',
+  'admin.btn_recheck': '🔄 Re-check',
+  'admin.btn_delete_user': '🗑 Delete',
+  'admin.recheck_found': '✅ {name} assigned',
+  'admin.recheck_not_found': '⏳ Still not found in Worksection',
+  'admin.user_deleted': '✅ User removed',
+  'admin.sync_started': '🔄 Syncing roles from Worksection…',
+  'admin.sync_done': '✅ Sync complete. {count} user(s) updated.',
 
   // Language switch
   'language.set': '✅ Language changed to <b>English</b>.',
@@ -111,7 +122,11 @@ export const en: Record<string, string> = {
   'setup.btn_ai': '🤖 AI provider',
   'setup.btn_scan': '🕐 Schedule',
   'setup.btn_testws': '🧪 Test WS',
+  'setup.btn_manager_group': '🧑‍💼 Manager group',
   'setup.admin_only': '⛔ Setup commands are available to the administrator only.',
+  'setup.mgrgroup_choose': 'Select the Worksection group whose members get <b>Manager</b> role in the bot:',
+  'setup.mgrgroup_no_groups': '⚠️ No groups in cache — configure Worksection first.',
+  'setup.manager_group_set': '✅ Manager group set to <b>{group}</b>.',
 
   // Worksection setup flow
   'setup.ws_ask_domain': 'Enter the Worksection domain:\n<i>e.g. myteam.worksection.com</i>',

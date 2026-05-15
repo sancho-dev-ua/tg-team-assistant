@@ -6,7 +6,9 @@ import { sendMessage } from '../telegram';
 import { extractTask } from '../ai';
 import { sendVerificationCard, applyEdit, pendingEdits } from '../approval';
 import { sendSetupMenu, applySetupInput, pendingSetup } from './setup';
-import { handleTeam, handleTasks, handleChats, handleAddManager, handleRemoveManager } from './admin';
+import { handleTeam, handleTasks, handleChats, handlePending, handleSync } from './admin';
+import { computeRoleFromWs } from './admin';
+import { getSettings } from '../settings';
 import { t } from '../i18n';
 
 // Set at startup via setBotInfo()
@@ -17,43 +19,59 @@ export function setBotInfo(username: string, id: number): void {
   botId = id;
 }
 
-// ── Role auto-assignment from WS user cache ───────────────────────────────────
-
-async function assignRoleFromWsCache(
-  username: string | undefined,
-): Promise<'TEAM_MEMBER' | 'CLIENT_MEMBER' | 'UNASSIGNED'> {
-  if (!username) return 'UNASSIGNED';
-  const wsUser = await db.taskWsUserCache.findFirst({
-    where: { telegramUsername: username.toLowerCase() },
-  });
-  if (!wsUser) return 'UNASSIGNED';
-  return wsUser.isClient ? 'CLIENT_MEMBER' : 'TEAM_MEMBER';
-}
-
 // ── User registration ─────────────────────────────────────────────────────────
 
 async function upsertUser(from: NonNullable<Message['from']>) {
-  const existing = await db.sharedUser.findUnique({ where: { telegramId: BigInt(from.id) } });
+  const telegramId = BigInt(from.id);
+  const isHardcodedAdmin = telegramId === config.adminTelegramId;
 
+  // Hardcoded admin always gets ADMIN role, silently
+  if (isHardcodedAdmin) {
+    const user = await db.sharedUser.upsert({
+      where: { telegramId },
+      update: { username: from.username, firstName: from.first_name, role: 'ADMIN' },
+      create: { telegramId, username: from.username, firstName: from.first_name, role: 'ADMIN' },
+    });
+    return { user, roleJustAssigned: false };
+  }
+
+  const existing = await db.sharedUser.findUnique({ where: { telegramId } });
+
+  // Already has a meaningful role — just refresh contact info
   if (existing && existing.role !== 'UNASSIGNED') {
-    return db.sharedUser.update({
+    const user = await db.sharedUser.update({
       where: { id: existing.id },
       data: { username: from.username, firstName: from.first_name },
     });
+    return { user, roleJustAssigned: false };
   }
 
-  const role = await assignRoleFromWsCache(from.username);
+  // New user or still UNASSIGNED — try to assign from WS cache
+  const settings = await getSettings();
+  const role = await computeRoleFromWs(from.username, settings.wsManagerGroupId);
+  const roleJustAssigned = role !== 'UNASSIGNED';
 
-  return db.sharedUser.upsert({
-    where: { telegramId: BigInt(from.id) },
+  const user = await db.sharedUser.upsert({
+    where: { telegramId },
     update: { username: from.username, firstName: from.first_name, role },
-    create: {
-      telegramId: BigInt(from.id),
-      username: from.username,
-      firstName: from.first_name,
-      role,
-    },
+    create: { telegramId, username: from.username, firstName: from.first_name, role },
   });
+
+  return { user, roleJustAssigned };
+}
+
+// ── Role helpers ──────────────────────────────────────────────────────────────
+
+function isManagerLevel(role: string, isAdmin: boolean): boolean {
+  return isAdmin || role === 'ADMIN' || role === 'MANAGER';
+}
+
+async function sendRoleNotification(chatId: number | bigint, role: string, lang: Lang): Promise<void> {
+  const key =
+    role === 'MANAGER' ? 'user.role_promoted_manager' :
+    role === 'CLIENT_MEMBER' ? 'user.role_assigned_client' :
+    'user.role_assigned_team';
+  await sendMessage(chatId, t(key, lang));
 }
 
 // ── Notify managers about an unassigned user ──────────────────────────────────
@@ -108,22 +126,47 @@ export async function handleMessage(update: Update): Promise<void> {
   const fromId = BigInt(from.id);
   const isAdmin = fromId === config.adminTelegramId;
 
+  // ── /start ────────────────────────────────────────────────────────────────
   if (text.startsWith('/start')) {
-    const user = await upsertUser(from);
+    const { user, roleJustAssigned } = await upsertUser(from);
     const lang = user.language as Lang;
-    await sendMessage(msg.chat.id, `${t('start.welcome', lang)}\n\n${t('start.help', lang)}`);
+
+    if (roleJustAssigned) {
+      await sendRoleNotification(msg.chat.id, user.role, lang);
+    }
+
+    if (user.role === 'UNASSIGNED') {
+      await sendMessage(msg.chat.id, t('start.welcome_pending', lang));
+      await notifyManagerAboutUnassignedUser(from);
+      return;
+    }
+
+    const mgr = isManagerLevel(user.role, isAdmin);
+    await sendMessage(
+      msg.chat.id,
+      `${t(mgr ? 'start.welcome' : 'start.welcome_member', lang)}\n\n${t(mgr ? 'start.help' : 'start.help_member', lang)}`,
+    );
     return;
   }
 
+  // ── /help ─────────────────────────────────────────────────────────────────
   if (text.startsWith('/help')) {
-    const user = await upsertUser(from);
+    const { user } = await upsertUser(from);
     const lang = user.language as Lang;
-    await sendMessage(msg.chat.id, t('start.help', lang));
+
+    if (user.role === 'UNASSIGNED') {
+      await sendMessage(msg.chat.id, t('start.welcome_pending', lang));
+      return;
+    }
+
+    const mgr = isManagerLevel(user.role, isAdmin);
+    await sendMessage(msg.chat.id, t(mgr ? 'start.help' : 'start.help_member', lang));
     return;
   }
 
+  // ── /language ─────────────────────────────────────────────────────────────
   if (text.startsWith('/language')) {
-    const user = await upsertUser(from);
+    const { user } = await upsertUser(from);
     const lang = user.language as Lang;
     const arg = text.split(/\s+/)[1]?.toLowerCase();
     if (!arg) {
@@ -139,22 +182,34 @@ export async function handleMessage(update: Update): Promise<void> {
     return;
   }
 
-  // ── Admin-only commands ───────────────────────────────────────────────────
-  const ADMIN_PREFIXES = ['/setup', '/team', '/tasks', '/chats', '/addmanager', '/removemanager'];
-  if (ADMIN_PREFIXES.some((p) => text.startsWith(p))) {
+  // ── /setup — admin only ───────────────────────────────────────────────────
+  if (text.startsWith('/setup')) {
     if (!isAdmin) {
-      await sendMessage(msg.chat.id, t('admin.only', 'uk'));
+      await sendMessage(msg.chat.id, t('setup.admin_only', 'uk'));
       return;
     }
     await upsertUser(from);
-    if (text.startsWith('/setup')) {
-      const user = await db.sharedUser.findUnique({ where: { telegramId: fromId } });
-      await sendSetupMenu(msg.chat.id, (user?.language ?? 'uk') as Lang);
-    } else if (text.startsWith('/team'))          { await handleTeam(msg); }
-    else if (text.startsWith('/tasks'))           { await handleTasks(msg); }
-    else if (text.startsWith('/chats'))           { await handleChats(msg); }
-    else if (text.startsWith('/addmanager'))      { await handleAddManager(msg); }
-    else if (text.startsWith('/removemanager'))   { await handleRemoveManager(msg); }
+    const user = await db.sharedUser.findUnique({ where: { telegramId: fromId } });
+    await sendSetupMenu(msg.chat.id, (user?.language ?? 'uk') as Lang);
+    return;
+  }
+
+  // ── Manager commands ──────────────────────────────────────────────────────
+  const MANAGER_CMDS = ['/team', '/tasks', '/chats', '/pending', '/sync'];
+  if (MANAGER_CMDS.some((p) => text.startsWith(p))) {
+    const { user } = await upsertUser(from);
+    const lang = user.language as Lang;
+
+    if (!isManagerLevel(user.role, isAdmin)) {
+      await sendMessage(msg.chat.id, t('admin.only', lang));
+      return;
+    }
+
+    if (text.startsWith('/team'))       { await handleTeam(msg); }
+    else if (text.startsWith('/tasks')) { await handleTasks(msg); }
+    else if (text.startsWith('/chats')) { await handleChats(msg); }
+    else if (text.startsWith('/pending')) { await handlePending(msg); }
+    else if (text.startsWith('/sync'))  { await handleSync(msg); }
     return;
   }
 
@@ -240,11 +295,15 @@ async function processTaskMessage(
   from: NonNullable<Message['from']>,
   forwardFrom?: string,
 ): Promise<void> {
-  const user = await upsertUser(from);
+  const { user, roleJustAssigned } = await upsertUser(from);
   const lang = user.language as Lang;
 
+  if (roleJustAssigned) {
+    await sendRoleNotification(msg.chat.id, user.role, lang);
+  }
+
   if (user.role === 'UNASSIGNED') {
-    if (isPrivate(msg)) {
+    if (msg.chat.type === 'private') {
       await sendMessage(msg.chat.id, t('user.unassigned', lang));
     }
     await notifyManagerAboutUnassignedUser(from);
@@ -260,7 +319,7 @@ async function processTaskMessage(
   }
 
   if (!extracted.isTask || extracted.confidence < 0.4) {
-    if (isPrivate(msg)) {
+    if (msg.chat.type === 'private') {
       await sendMessage(msg.chat.id, t('message.not_a_task', lang));
     }
     return;
@@ -288,8 +347,4 @@ async function processTaskMessage(
   });
 
   await sendVerificationCard(approval, BigInt(msg.chat.id), lang);
-}
-
-function isPrivate(msg: Message): boolean {
-  return msg.chat.type === 'private';
 }

@@ -1,7 +1,10 @@
 export const uk: Record<string, string> = {
   // Start / help
-  'start.welcome': 'Вітаю! Я допоможу створювати завдання у Worksection прямо з Telegram.\n\nНадішліть мені повідомлення або перешліть його — я витягну завдання та надішлю на підтвердження.\n\n<b>Команди:</b>\n/help — показати цю довідку\n/language — змінити мову (uk / en)\n/setup — налаштувати Worksection, AI провайдер, розклад',
-  'start.help': '<b>Доступні команди:</b>\n/language — змінити мову (uk / en)\n/setup — налаштувати Worksection, AI провайдер, розклад\n/team — адміністратори та менеджери\n/tasks — черга на підтвердження\n/chats — спостережувані групові чати\n/addmanager @username — надати роль Менеджера\n/removemanager @username — забрати роль Менеджера\n\nАбо просто надішліть/перешліть будь-яке повідомлення — я автоматично витягну завдання.',
+  'start.welcome': 'Вітаю! Я допоможу створювати завдання у Worksection прямо з Telegram.\n\nНадішліть мені повідомлення або перешліть його — я витягну завдання та надішлю на підтвердження.',
+  'start.help': '<b>Доступні команди:</b>\n/language — змінити мову (uk / en)\n/setup — налаштувати Worksection, AI провайдер, розклад\n/team — адміністратори та менеджери\n/tasks — черга на підтвердження\n/chats — спостережувані групові чати\n/pending — незареєстровані користувачі\n/sync — синхронізувати ролі з Worksection\n\nАбо просто надішліть/перешліть будь-яке повідомлення — я автоматично витягну завдання.',
+  'start.welcome_member': 'Вітаю! Я допоможу створювати завдання у Worksection прямо з Telegram.\n\nНадішліть мені повідомлення або перешліть його — я витягну завдання та надішлю вам на підтвердження.',
+  'start.help_member': '<b>Доступні команди:</b>\n/language — змінити мову (uk / en)\n\nАбо просто надішліть/перешліть будь-яке повідомлення — я автоматично витягну завдання.',
+  'start.welcome_pending': '⏳ Ваш акаунт ще не пов\'язано з Worksection.\n\nМенеджер отримав сповіщення. Як тільки ваш Telegram-акаунт буде знайдено у Worksection, ви отримаєте підтвердження і зможете подавати завдання.',
 
   // Approval card fields
   'approval.new_task': 'Нове завдання',
@@ -27,8 +30,11 @@ export const uk: Record<string, string> = {
   'verify.rejected_notice': '❌ Ваше завдання <b>{title}</b> відхилено менеджером.',
 
   // UNASSIGNED user messages
-  'user.unassigned': '⏳ Ваш акаунт ще не прив\'язано до Worksection. Менеджер отримав запит на призначення ролі.',
-  'user.unassigned_manager': '⚠️ Новий користувач {mention}({name}) не знайдений у Worksection. Призначте роль вручну командою /addmanager.',
+  'user.unassigned': '⏳ Ваш акаунт ще не пов\'язано з Worksection. Менеджер отримав сповіщення.',
+  'user.unassigned_manager': '⚠️ Новий користувач {mention}({name}) не знайдений у Worksection. Скористайтесь /pending для управління незареєстрованими.',
+  'user.role_assigned_team': '✅ Ваш акаунт підключено до Worksection як <b>Учасник команди</b>.\nТепер ви можете подавати завдання.',
+  'user.role_assigned_client': '✅ Ваш акаунт підключено до Worksection як <b>Клієнт</b>.\nТепер ви можете подавати завдання.',
+  'user.role_promoted_manager': '✅ Вам надано доступ <b>Менеджера</b>.\nТепер ви можете підтверджувати завдання та керувати командою.',
 
   // Approval card buttons
   'approval.btn_approve': '✅ Підтвердити',
@@ -76,22 +82,27 @@ export const uk: Record<string, string> = {
   'scan.summary': 'Знайдено {count} потенційних завдань у {chats} чатах.',
 
   // Admin commands
-  'admin.only': '⛔ Ця команда доступна лише адміністраторам.',
+  'admin.only': '⛔ Ця команда доступна лише менеджерам.',
   'admin.team_title': '👥 <b>Команда бота</b>\n\n{members}',
   'admin.team_empty': 'Немає призначених менеджерів або адміністраторів.',
   'admin.team_entry_admin': '🔑 Admin — {name}',
   'admin.team_entry_manager': '👤 Manager — {name}',
   'admin.tasks_title': '📋 <b>Очікують підтвердження: {count}</b>',
   'admin.tasks_empty': '✅ Немає завдань, що очікують підтвердження.',
-  'admin.addmanager_ok': '✅ <b>{name}</b> тепер Менеджер.',
-  'admin.removemanager_ok': '✅ <b>{name}</b> повернуто роль Користувач.',
-  'admin.user_not_found': '❌ Користувач не знайдений. Він має спочатку написати боту.',
-  'admin.usage_addmanager': 'Використання: /addmanager @username або /addmanager 123456789',
-  'admin.usage_removemanager': 'Використання: /removemanager @username або /removemanager 123456789',
+  'admin.user_not_found': '❌ Користувач не знайдений.',
   'admin.chats_title': '💬 <b>Спостережувані чати</b>\n\n{list}',
   'admin.chats_empty': 'Немає спостережуваних чатів.',
   'admin.chat_entry': '• <b>{title}</b>{ws}',
   'admin.chat_ws_linked': ' → {project}',
+  'admin.pending_title': '👥 <b>Незареєстровані користувачі: {count}</b>',
+  'admin.pending_empty': '✅ Немає незареєстрованих користувачів.',
+  'admin.btn_recheck': '🔄 Перевірити',
+  'admin.btn_delete_user': '🗑 Видалити',
+  'admin.recheck_found': '✅ {name} — роль призначено',
+  'admin.recheck_not_found': '⏳ Ще не знайдено у Worksection',
+  'admin.user_deleted': '✅ Користувача видалено',
+  'admin.sync_started': '🔄 Синхронізую ролі з Worksection…',
+  'admin.sync_done': '✅ Синхронізацію завершено. Оновлено: {count}.',
 
   // Language switch
   'language.set': '✅ Мову змінено на <b>Українську</b>.',
@@ -111,7 +122,11 @@ export const uk: Record<string, string> = {
   'setup.btn_ai': '🤖 AI провайдер',
   'setup.btn_scan': '🕐 Розклад',
   'setup.btn_testws': '🧪 Тест WS',
+  'setup.btn_manager_group': '🧑‍💼 Група менеджерів',
   'setup.admin_only': '⛔ Команди налаштування доступні лише адміністратору.',
+  'setup.mgrgroup_choose': 'Оберіть групу Worksection, учасники якої отримуватимуть роль <b>Менеджера</b> у боті:',
+  'setup.mgrgroup_no_groups': '⚠️ Список груп порожній — спочатку налаштуйте Worksection.',
+  'setup.manager_group_set': '✅ Групу менеджерів встановлено: <b>{group}</b>.',
 
   // Worksection setup flow
   'setup.ws_ask_domain': 'Введіть домен Worksection:\n<i>наприклад: myteam.worksection.com</i>',

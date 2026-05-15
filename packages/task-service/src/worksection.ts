@@ -78,8 +78,9 @@ function parseTelegramUsername(member: WsMember): string | null {
 export async function refreshCache(): Promise<void> {
   const [projects, members, groups] = await Promise.all([getProjects(), getMembers(), getGroups()]);
 
-  // Build a group-name → isClient map for fast lookup
+  // Build lookup maps from group title
   const groupClientMap = new Map(groups.map((g) => [g.title.toLowerCase(), g.client === 1]));
+  const groupIdMap = new Map(groups.map((g) => [g.title.toLowerCase(), g.id]));
 
   await Promise.all([
     ...groups.map((g) =>
@@ -99,10 +100,11 @@ export async function refreshCache(): Promise<void> {
     ...members.map((m) => {
       const telegramUsername = parseTelegramUsername(m);
       const isClient = m.group ? (groupClientMap.get(m.group.toLowerCase()) ?? false) : false;
+      const wsGroupId = m.group ? (groupIdMap.get(m.group.toLowerCase()) ?? null) : null;
       return db.taskWsUserCache.upsert({
         where: { email: m.email },
-        update: { name: m.name, telegramUsername, isClient },
-        create: { email: m.email, name: m.name, telegramUsername, isClient },
+        update: { name: m.name, telegramUsername, isClient, wsGroupId },
+        create: { email: m.email, name: m.name, telegramUsername, isClient, wsGroupId },
       });
     }),
   ]);

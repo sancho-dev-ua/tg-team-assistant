@@ -6,6 +6,7 @@ export type AIProvider = 'anthropic' | 'openai';
 export interface RuntimeSettings {
   wsDomain: string;
   wsAdminKey: string;
+  wsManagerGroupId: number | null;
   aiProvider: AIProvider;
   aiModel: string;
   aiApiKey: string;
@@ -20,6 +21,7 @@ export async function getSettings(): Promise<RuntimeSettings> {
   return {
     wsDomain: s?.wsDomain || config.wsDomain,
     wsAdminKey: s?.wsAdminKey || config.wsAdminKey,
+    wsManagerGroupId: s?.wsManagerGroupId ?? null,
     aiProvider: provider,
     aiModel: s?.aiModel || (provider === 'openai' ? config.openaiModel : config.claudeModel),
     aiApiKey: s?.aiApiKey || (provider === 'openai' ? config.openaiApiKey : config.anthropicApiKey),

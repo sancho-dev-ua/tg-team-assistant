@@ -1,3 +1,4 @@
+import { db } from '@tg-team-assistant/shared';
 import type { Lang } from '@tg-team-assistant/shared';
 import { config } from '../config';
 import { getSettings, updateSettings } from '../settings';
@@ -51,6 +52,9 @@ export async function sendSetupMenu(chatId: bigint | number, lang: Lang): Promis
         [
           { text: t('setup.btn_scan', lang), callback_data: 'task:setup:scan' },
           { text: t('setup.btn_testws', lang), callback_data: 'task:setup:testws' },
+        ],
+        [
+          { text: t('setup.btn_manager_group', lang), callback_data: 'task:setup:mgrgroup' },
         ],
       ],
     },
@@ -106,6 +110,26 @@ export async function handleSetupCallback(callbackQueryId: string, data: string)
     pendingSetup.set(Number(adminId), { step: 'scan_cron' });
     await sendMessage(adminId, t('setup.scan_ask_cron', lang, { cron: settings.scanCronExpr }), {
       reply_markup: { force_reply: true, selective: true },
+    });
+    await answerCallbackQuery(callbackQueryId);
+    return;
+  }
+
+  // task:setup:mgrgroup — show WS groups for manager role selection
+  if (data === 'task:setup:mgrgroup') {
+    const groups = await db.taskWsGroupCache.findMany({ orderBy: { title: 'asc' } });
+    if (groups.length === 0) {
+      await answerCallbackQuery(callbackQueryId, t('setup.mgrgroup_no_groups', lang));
+      return;
+    }
+    const keyboard = groups.map((g: { wsId: number; title: string; isClient: boolean }) => [
+      {
+        text: `${g.isClient ? '👤' : '👥'} ${g.title}`,
+        callback_data: `task:setup:setmgrgroup:${g.wsId}`,
+      },
+    ]);
+    await sendMessage(adminId, t('setup.mgrgroup_choose', lang), {
+      reply_markup: { inline_keyboard: keyboard },
     });
     await answerCallbackQuery(callbackQueryId);
     return;

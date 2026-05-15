@@ -3,6 +3,7 @@ import { db } from '@tg-team-assistant/shared';
 import { config } from '../config';
 import { answerCallbackQuery, sendMessage } from '../telegram';
 import { handleApprovalCallback, handleVerificationCallback, getAdminLang, isApprover } from '../approval';
+import { handleUserCallback, handleSetManagerGroup } from './admin';
 import { handleSetupCallback } from './setup';
 import { t } from '../i18n';
 
@@ -28,6 +29,27 @@ export async function handleCallback(update: Update): Promise<void> {
   // ── task:submit / task:cancel — author verification (any registered user) ────
   if (cq.data.startsWith('task:submit:') || cq.data.startsWith('task:cancel:')) {
     await handleVerificationCallback(cq.id, cq.data, fromId);
+    return;
+  }
+
+  // ── user:recheck / user:delete — manager only ─────────────────────────────
+  if (cq.data.startsWith('user:recheck:') || cq.data.startsWith('user:delete:')) {
+    if (!approver) {
+      await answerCallbackQuery(cq.id, t('callback.admin_only', lang));
+      return;
+    }
+    await handleUserCallback(cq.id, cq.data);
+    return;
+  }
+
+  // ── task:setup:setmgrgroup:{id} — admin only ──────────────────────────────
+  if (cq.data.startsWith('task:setup:setmgrgroup:')) {
+    if (!isAdmin) {
+      await answerCallbackQuery(cq.id, t('callback.admin_only', lang));
+      return;
+    }
+    const groupId = Number(cq.data.split(':')[3]);
+    await handleSetManagerGroup(groupId, cq.id);
     return;
   }
 
