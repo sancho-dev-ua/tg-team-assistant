@@ -19,11 +19,16 @@ export const en: Record<string, string> = {
   'approval.btn_approve': '✅ Approve',
   'approval.btn_edit': '✏️ Edit',
   'approval.btn_reject': '❌ Reject',
+  'approval.btn_select_project': '📂 Select project',
+  'approval.btn_change_project': '📂 Change project',
+  'approval.btn_back': '← Back',
 
   // Approval callback toasts
   'approval.not_found': 'Task not found',
   'approval.already_processed': 'Task already processed',
-  'approval.no_project': '⚠️ Please set a project via "Edit" first',
+  'approval.no_project': '⚠️ Please select a project first',
+  'approval.no_projects': '⚠️ No projects in cache — reconfigure WS settings',
+  'approval.project_set': '✅ Project set',
   'approval.ws_error': '❌ Worksection error — please try again',
   'approval.approved_toast': '✅ Task created in Worksection',
   'approval.rejected_toast': '❌ Rejected',
