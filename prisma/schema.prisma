@@ -45,17 +45,17 @@ model SharedChat {
 }
 
 model BotSettings {
-  id                 Int     @id @default(1)
-  scanCronExpr       String  @default("0 20 * * *")
-  timezone           String  @default("Europe/Kyiv")
+  id               Int     @id @default(1)
+  scanCronExpr     String  @default("0 20 * * *")
+  timezone         String  @default("Europe/Kyiv")
   // Worksection (override env vars)
-  wsDomain           String?
-  wsAdminKey         String?
-  wsManagerGroupId   Int?
+  wsDomain         String?
+  wsAdminKey       String?
+  wsManagerRoles   String? // JSON array of WS role values that map to bot MANAGER
   // AI provider (override env vars)
-  aiProvider         String  @default("anthropic")
-  aiModel            String?
-  aiApiKey           String?
+  aiProvider       String  @default("anthropic")
+  aiModel          String?
+  aiApiKey         String?
 }
 
 // ── Task Service ─────────────────────────────────────────────────────────────
@@ -145,6 +145,7 @@ model TaskWsUserCache {
   telegramUsername String?
   isClient         Boolean  @default(false)
   wsGroupId        Int?
+  wsRole           String?
   updatedAt        DateTime @updatedAt
 
   @@map("task_ws_user_cache")

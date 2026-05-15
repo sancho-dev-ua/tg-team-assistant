@@ -54,7 +54,7 @@ export async function sendSetupMenu(chatId: bigint | number, lang: Lang): Promis
           { text: t('setup.btn_testws', lang), callback_data: 'task:setup:testws' },
         ],
         [
-          { text: t('setup.btn_manager_group', lang), callback_data: 'task:setup:mgrgroup' },
+          { text: t('setup.btn_manager_roles', lang), callback_data: 'task:setup:mgrroles' },
         ],
       ],
     },
@@ -115,20 +115,25 @@ export async function handleSetupCallback(callbackQueryId: string, data: string)
     return;
   }
 
-  // task:setup:mgrgroup — show WS groups for manager role selection
-  if (data === 'task:setup:mgrgroup') {
-    const groups = await db.taskWsGroupCache.findMany({ orderBy: { title: 'asc' } });
-    if (groups.length === 0) {
-      await answerCallbackQuery(callbackQueryId, t('setup.mgrgroup_no_groups', lang));
+  // task:setup:mgrroles — show WS roles for manager assignment
+  if (data === 'task:setup:mgrroles') {
+    const wsRoles = await db.taskWsUserCache.findMany({
+      where: { wsRole: { not: null } },
+      select: { wsRole: true },
+      distinct: ['wsRole'],
+      orderBy: { wsRole: 'asc' },
+    });
+    if (wsRoles.length === 0) {
+      await answerCallbackQuery(callbackQueryId, t('setup.mgrrole_no_roles', lang));
       return;
     }
-    const keyboard = groups.map((g: { wsId: number; title: string; isClient: boolean }) => [
-      {
-        text: `${g.isClient ? '👤' : '👥'} ${g.title}`,
-        callback_data: `task:setup:setmgrgroup:${g.wsId}`,
-      },
-    ]);
-    await sendMessage(adminId, t('setup.mgrgroup_choose', lang), {
+    const settings = await getSettings();
+    const currentRoles = new Set(settings.wsManagerRoles);
+    const keyboard = wsRoles.map((r) => {
+      const role = r.wsRole as string;
+      return [{ text: `${currentRoles.has(role) ? '✅' : '☐'} ${role}`, callback_data: `task:setup:togglemgrrole:${role}` }];
+    });
+    await sendMessage(adminId, t('setup.mgrrole_choose', lang), {
       reply_markup: { inline_keyboard: keyboard },
     });
     await answerCallbackQuery(callbackQueryId);

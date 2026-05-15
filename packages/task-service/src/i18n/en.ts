@@ -122,11 +122,11 @@ export const en: Record<string, string> = {
   'setup.btn_ai': '🤖 AI provider',
   'setup.btn_scan': '🕐 Schedule',
   'setup.btn_testws': '🧪 Test WS',
-  'setup.btn_manager_group': '🧑‍💼 Manager group',
+  'setup.btn_manager_roles': '🧑‍💼 Manager roles',
   'setup.admin_only': '⛔ Setup commands are available to the administrator only.',
-  'setup.mgrgroup_choose': 'Select the Worksection group whose members get <b>Manager</b> role in the bot:',
-  'setup.mgrgroup_no_groups': '⚠️ No groups in cache — configure Worksection first.',
-  'setup.manager_group_set': '✅ Manager group set to <b>{group}</b>.',
+  'setup.mgrrole_choose': 'Select Worksection roles that get <b>Manager</b> access in the bot.\nTap to toggle (✅ = enabled):',
+  'setup.mgrrole_no_roles': '⚠️ No WS roles in cache — sync Worksection users first.',
+  'setup.mgrrole_toggled': '{state} <b>{role}</b>',
 
   // Worksection setup flow
   'setup.ws_ask_domain': 'Enter the Worksection domain:\n<i>e.g. myteam.worksection.com</i>',

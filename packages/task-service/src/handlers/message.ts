@@ -48,7 +48,7 @@ async function upsertUser(from: NonNullable<Message['from']>) {
 
   // New user or still UNASSIGNED — try to assign from WS cache
   const settings = await getSettings();
-  const role = await computeRoleFromWs(from.username, settings.wsManagerGroupId);
+  const role = await computeRoleFromWs(from.username, settings.wsManagerRoles);
   const roleJustAssigned = role !== 'UNASSIGNED';
 
   const user = await db.sharedUser.upsert({

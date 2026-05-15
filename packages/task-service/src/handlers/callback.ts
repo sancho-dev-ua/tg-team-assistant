@@ -3,7 +3,7 @@ import { db } from '@tg-team-assistant/shared';
 import { config } from '../config';
 import { answerCallbackQuery, sendMessage } from '../telegram';
 import { handleApprovalCallback, handleVerificationCallback, getAdminLang, isApprover } from '../approval';
-import { handleUserCallback, handleSetManagerGroup } from './admin';
+import { handleUserCallback, handleToggleManagerRole } from './admin';
 import { handleSetupCallback } from './setup';
 import { t } from '../i18n';
 
@@ -42,14 +42,14 @@ export async function handleCallback(update: Update): Promise<void> {
     return;
   }
 
-  // ── task:setup:setmgrgroup:{id} — admin only ──────────────────────────────
-  if (cq.data.startsWith('task:setup:setmgrgroup:')) {
+  // ── task:setup:togglemgrrole:{role} — admin only ─────────────────────────
+  if (cq.data.startsWith('task:setup:togglemgrrole:')) {
     if (!isAdmin) {
       await answerCallbackQuery(cq.id, t('callback.admin_only', lang));
       return;
     }
-    const groupId = Number(cq.data.split(':')[3]);
-    await handleSetManagerGroup(groupId, cq.id);
+    const wsRole = cq.data.split(':').slice(3).join(':');
+    await handleToggleManagerRole(wsRole, cq.id);
     return;
   }
 

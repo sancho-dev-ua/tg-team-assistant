@@ -30,6 +30,7 @@ export interface WsMember {
   id: number;
   email: string;
   name: string;
+  role?: string;   // WS role: 'owner' | 'admin' | 'manager' | 'executor' | 'user' etc.
   group?: string;
   services?: { chats?: Record<string, string> | unknown[]; socials?: unknown[] };
 }
@@ -101,10 +102,11 @@ export async function refreshCache(): Promise<void> {
       const telegramUsername = parseTelegramUsername(m);
       const isClient = m.group ? (groupClientMap.get(m.group.toLowerCase()) ?? false) : false;
       const wsGroupId = m.group ? (groupIdMap.get(m.group.toLowerCase()) ?? null) : null;
+      const wsRole = m.role ?? null;
       return db.taskWsUserCache.upsert({
         where: { email: m.email },
-        update: { name: m.name, telegramUsername, isClient, wsGroupId },
-        create: { email: m.email, name: m.name, telegramUsername, isClient, wsGroupId },
+        update: { name: m.name, telegramUsername, isClient, wsGroupId, wsRole },
+        create: { email: m.email, name: m.name, telegramUsername, isClient, wsGroupId, wsRole },
       });
     }),
   ]);

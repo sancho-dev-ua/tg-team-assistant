@@ -133,7 +133,7 @@ export async function handleSync(msg: Message): Promise<void> {
 
 export async function syncAllRoles(): Promise<{ updated: number }> {
   const settings = await getSettings();
-  const managerGroupId = settings.wsManagerGroupId;
+  const managerRoles = settings.wsManagerRoles;
 
   const users = await db.sharedUser.findMany({
     where: { role: { not: 'ADMIN' } },
@@ -141,7 +141,7 @@ export async function syncAllRoles(): Promise<{ updated: number }> {
 
   let updated = 0;
   for (const user of users) {
-    const newRole = await computeRoleFromWs(user.username, managerGroupId);
+    const newRole = await computeRoleFromWs(user.username, managerRoles);
     if (user.role !== newRole) {
       await db.sharedUser.update({ where: { id: user.id }, data: { role: newRole } });
       if (user.role === 'UNASSIGNED' && newRole !== 'UNASSIGNED') {
@@ -161,14 +161,14 @@ export async function syncAllRoles(): Promise<{ updated: number }> {
 /** Determine what role a user should have based on WS cache data. */
 export async function computeRoleFromWs(
   username: string | null | undefined,
-  managerGroupId: number | null,
+  managerRoles: string[],
 ): Promise<'MANAGER' | 'TEAM_MEMBER' | 'CLIENT_MEMBER' | 'UNASSIGNED'> {
   if (!username) return 'UNASSIGNED';
   const wsUser = await db.taskWsUserCache.findFirst({
     where: { telegramUsername: username.toLowerCase() },
   });
   if (!wsUser) return 'UNASSIGNED';
-  if (managerGroupId != null && wsUser.wsGroupId === managerGroupId) return 'MANAGER';
+  if (wsUser.wsRole && managerRoles.includes(wsUser.wsRole)) return 'MANAGER';
   if (wsUser.isClient) return 'CLIENT_MEMBER';
   return 'TEAM_MEMBER';
 }
@@ -192,7 +192,7 @@ export async function handleUserCallback(
 
   if (action === 'recheck') {
     const settings = await getSettings();
-    const newRole = await computeRoleFromWs(user.username, settings.wsManagerGroupId);
+    const newRole = await computeRoleFromWs(user.username, settings.wsManagerRoles);
     if (newRole === 'UNASSIGNED') {
       await answerCallbackQuery(callbackQueryId, t('admin.recheck_not_found', lang));
       return;
@@ -225,18 +225,22 @@ export async function resolveUser(arg: string) {
   return null;
 }
 
-// ── Setup: manager group selection ────────────────────────────────────────────
+// ── Setup: manager role toggle ────────────────────────────────────────────────
 
-export async function handleSetManagerGroup(groupId: number, callbackQueryId: string): Promise<void> {
+export async function handleToggleManagerRole(wsRole: string, callbackQueryId: string): Promise<void> {
   const lang = await getAdminLang();
-  const group = await db.taskWsGroupCache.findUnique({ where: { wsId: groupId } });
-  if (!group) {
-    await answerCallbackQuery(callbackQueryId, t('admin.user_not_found', lang));
-    return;
+  const settings = await getSettings();
+  const roles = new Set(settings.wsManagerRoles);
+
+  if (roles.has(wsRole)) {
+    roles.delete(wsRole);
+  } else {
+    roles.add(wsRole);
   }
-  await updateSettings({ wsManagerGroupId: groupId });
+
+  await updateSettings({ wsManagerRoles: [...roles] });
   await answerCallbackQuery(
     callbackQueryId,
-    t('setup.manager_group_set', lang, { group: group.title }),
+    t('setup.mgrrole_toggled', lang, { role: wsRole, state: roles.has(wsRole) ? '✅' : '☐' }),
   );
 }

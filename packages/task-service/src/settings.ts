@@ -6,13 +6,20 @@ export type AIProvider = 'anthropic' | 'openai';
 export interface RuntimeSettings {
   wsDomain: string;
   wsAdminKey: string;
-  wsManagerGroupId: number | null;
+  wsManagerRoles: string[];  // WS role values that map to bot MANAGER
   aiProvider: AIProvider;
   aiModel: string;
   aiApiKey: string;
   scanCronExpr: string;
   timezone: string;
 }
+
+type UpdatePayload = Partial<
+  Omit<RuntimeSettings, 'aiProvider' | 'wsManagerRoles'> & {
+    aiProvider?: string;
+    wsManagerRoles?: string[];
+  }
+>;
 
 export async function getSettings(): Promise<RuntimeSettings> {
   const s = await db.botSettings.findUnique({ where: { id: 1 } }).catch(() => null);
@@ -21,7 +28,7 @@ export async function getSettings(): Promise<RuntimeSettings> {
   return {
     wsDomain: s?.wsDomain || config.wsDomain,
     wsAdminKey: s?.wsAdminKey || config.wsAdminKey,
-    wsManagerGroupId: s?.wsManagerGroupId ?? null,
+    wsManagerRoles: s?.wsManagerRoles ? JSON.parse(s.wsManagerRoles) as string[] : [],
     aiProvider: provider,
     aiModel: s?.aiModel || (provider === 'openai' ? config.openaiModel : config.claudeModel),
     aiApiKey: s?.aiApiKey || (provider === 'openai' ? config.openaiApiKey : config.anthropicApiKey),
@@ -30,12 +37,15 @@ export async function getSettings(): Promise<RuntimeSettings> {
   };
 }
 
-export async function updateSettings(
-  data: Partial<Omit<RuntimeSettings, 'aiProvider'> & { aiProvider: string }>,
-): Promise<void> {
+export async function updateSettings(data: UpdatePayload): Promise<void> {
+  const { wsManagerRoles, ...rest } = data;
+  const dbData = {
+    ...rest,
+    ...(wsManagerRoles !== undefined ? { wsManagerRoles: JSON.stringify(wsManagerRoles) } : {}),
+  };
   await db.botSettings.upsert({
     where: { id: 1 },
-    update: data,
-    create: { id: 1, ...data },
+    update: dbData,
+    create: { id: 1, ...dbData },
   });
 }

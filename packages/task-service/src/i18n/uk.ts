@@ -122,11 +122,11 @@ export const uk: Record<string, string> = {
   'setup.btn_ai': '🤖 AI провайдер',
   'setup.btn_scan': '🕐 Розклад',
   'setup.btn_testws': '🧪 Тест WS',
-  'setup.btn_manager_group': '🧑‍💼 Група менеджерів',
+  'setup.btn_manager_roles': '🧑‍💼 Ролі менеджерів',
   'setup.admin_only': '⛔ Команди налаштування доступні лише адміністратору.',
-  'setup.mgrgroup_choose': 'Оберіть групу Worksection, учасники якої отримуватимуть роль <b>Менеджера</b> у боті:',
-  'setup.mgrgroup_no_groups': '⚠️ Список груп порожній — спочатку налаштуйте Worksection.',
-  'setup.manager_group_set': '✅ Групу менеджерів встановлено: <b>{group}</b>.',
+  'setup.mgrrole_choose': 'Оберіть ролі Worksection, яким надається доступ <b>Менеджера</b> у боті.\nНатисніть для перемикання (✅ = активно):',
+  'setup.mgrrole_no_roles': '⚠️ Ролей WS у кеші немає — спочатку синхронізуйте користувачів.',
+  'setup.mgrrole_toggled': '{state} <b>{role}</b>',
 
   // Worksection setup flow
   'setup.ws_ask_domain': 'Введіть домен Worksection:\n<i>наприклад: myteam.worksection.com</i>',
