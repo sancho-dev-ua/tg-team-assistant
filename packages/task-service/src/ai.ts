@@ -94,7 +94,7 @@ Analyze the message and extract task information. Reply ONLY with JSON:
   "isTask": true|false,
   "confidence": 0.0-1.0,
   "title": "...",
-  "description": "..." or null,
+  "description": "...",
   "projectId": "..." or null,
   "projectName": "..." or null,
   "assigneeEmail": "..." or null,
@@ -108,7 +108,7 @@ Set isTask=true if the message describes, requests, or instructs any work to be 
 Only match projects and assignees from the lists above — never invent values.
 Names may appear in inflected forms (e.g. "Наталії" → "Наталія", "Олексія" → "Олексій"). Match to the closest name in the list; always return BOTH the full name and email from the list.
 title: short imperative phrase describing the core work (e.g. "Провести аудит сайту"). Do NOT include assignee or requester names in the title.
-description: clean restatement of what needs to be done, written as a task description. Do NOT copy the original message verbatim. Omit phrases like "create a task for X" or "please do". If nothing useful beyond the title, use null.
+description: always write a clean task description (never null). Expand the title into one or two full sentences describing what needs to be done and why (if known). Do NOT copy the original message verbatim. Omit phrases like "create a task for X" or "please do".
 
 Message:
 ${text}`;
@@ -163,7 +163,7 @@ From the following chat messages identify any work tasks. Reply ONLY with a JSON
     "isTask": true,
     "confidence": 0.0-1.0,
     "title": "...",
-    "description": "..." or null,
+    "description": "...",
     "projectId": "..." or null,
     "projectName": "..." or null,
     "assigneeEmail": "..." or null,
