@@ -12,8 +12,12 @@ async function wsCall<T>(action: string, params: Record<string, string> = {}): P
   const hash = createHash('md5').update(rawParamStr + wsAdminKey).digest('hex');
 
   const url = `https://${wsDomain}/api/admin/v2/?${new URLSearchParams({ ...allParams, hash })}`;
+  console.log('[wsCall] action=%s rawParamStr=%s', action, rawParamStr);
+  console.log('[wsCall] url=%s', url);
   const res = await fetch(url);
-  return res.json() as Promise<T>;
+  const json = await res.json();
+  console.log('[wsCall] response=%s', JSON.stringify(json).slice(0, 500));
+  return json as T;
 }
 
 export interface WsProject {
