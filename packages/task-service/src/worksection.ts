@@ -7,15 +7,12 @@ async function wsCall<T>(action: string, params: Record<string, string> = {}): P
   const { wsDomain, wsAdminKey } = await getSettings();
   const allParams = { action, ...params };
 
-  // Hash = MD5(url_encoded_param_string + api_key)
-  // Worksection receives the URL-encoded query string and hashes it server-side,
-  // so we must hash the same encoded form (not the raw decoded values).
-  const qs = new URLSearchParams(allParams);
-  const encodedParamStr = qs.toString();
-  const hash = createHash('md5').update(encodedParamStr + wsAdminKey).digest('hex');
+  // Hash = MD5(raw_param_string + api_key), raw values (not URL-encoded)
+  // Matches Worksection PHP example: md5($query_params . $api_key)
+  const rawParamStr = Object.entries(allParams).map(([k, v]) => `${k}=${v}`).join('&');
+  const hash = createHash('md5').update(rawParamStr + wsAdminKey).digest('hex');
 
-  qs.set('hash', hash);
-  const url = `https://${wsDomain}/api/admin/v2/?${qs}`;
+  const url = `https://${wsDomain}/api/admin/v2/?${new URLSearchParams({ ...allParams, hash })}`;
   const res = await fetch(url);
   return res.json() as Promise<T>;
 }
@@ -73,6 +70,19 @@ export async function refreshCache(): Promise<void> {
   ]);
 }
 
+/** Convert YYYY-MM-DD → DD.MM.YYYY as required by Worksection API */
+function toWsDate(iso: string): string {
+  const [y, m, d] = iso.split('-');
+  return `${d}.${m}.${y}`;
+}
+
+/** Map our internal priority (10/50/100) to Worksection scale (0–10) */
+function wsPriority(p: number): number {
+  if (p <= 10) return 3;
+  if (p <= 50) return 5;
+  return 9;
+}
+
 export interface CreateTaskParams {
   projectId: string;
   title: string;
@@ -90,13 +100,13 @@ export async function createTask(params: CreateTaskParams): Promise<{ id: string
   };
   if (params.description) body.text = params.description;
   if (params.assigneeEmail) body.email_user_to = params.assigneeEmail;
-  if (params.dateStart) body.date_begin = params.dateStart;
-  if (params.dateEnd) body.date_end = params.dateEnd;
-  if (params.priority != null) body.priority = String(params.priority);
+  if (params.dateStart) body.datestart = toWsDate(params.dateStart);
+  if (params.dateEnd) body.dateend = toWsDate(params.dateEnd);
+  if (params.priority != null) body.priority = String(wsPriority(params.priority));
 
-  const res = await wsCall<WsSingleResponse<{ id: string }>>('add_task', body);
+  const res = await wsCall<WsSingleResponse<{ id: string }>>('post_task', body);
   if (res.status !== 'ok' || !res.data) {
-    throw new Error(`WS add_task failed: ${JSON.stringify(res)}`);
+    throw new Error(`WS post_task failed: ${JSON.stringify(res)}`);
   }
   return res.data;
 }
