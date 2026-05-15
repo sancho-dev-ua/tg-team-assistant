@@ -138,6 +138,120 @@ async function updateAllCards(taskId: number, text: string): Promise<void> {
   );
 }
 
+// ── Verification card (author stage) ─────────────────────────────────────────
+
+export function buildVerificationText(task: TaskApproval, lang: Lang = 'uk'): string {
+  const lines = [
+    `<b>${t('verify.card_title', lang)} #${task.id}</b>`,
+    '',
+    `<b>${t('approval.title', lang)}:</b> ${task.title}`,
+  ];
+  if (task.wsProjectName) lines.push(`<b>${t('approval.project', lang)}:</b> ${task.wsProjectName}`);
+  if (task.wsAssigneeName) lines.push(`<b>${t('approval.assignee', lang)}:</b> ${task.wsAssigneeName}`);
+  if (task.dateEnd) lines.push(`<b>${t('approval.due_date', lang)}:</b> ${task.dateEnd}`);
+  if (task.description) lines.push(`\n<b>${t('approval.description', lang)}:</b>\n${task.description}`);
+  if (task.aiConfidence != null) lines.push(`\n<i>AI: ${Math.round(task.aiConfidence * 100)}%</i>`);
+  return lines.join('\n');
+}
+
+export function buildVerificationKeyboard(taskId: number, lang: Lang = 'uk') {
+  return {
+    inline_keyboard: [[
+      { text: t('verify.btn_submit', lang), callback_data: `task:submit:${taskId}` },
+      { text: t('verify.btn_cancel', lang), callback_data: `task:cancel:${taskId}` },
+    ]],
+  };
+}
+
+export async function sendVerificationCard(
+  task: TaskApproval,
+  chatId: bigint,
+  lang: Lang,
+): Promise<void> {
+  const text = buildVerificationText(task, lang);
+  const keyboard = buildVerificationKeyboard(task.id, lang);
+  const result = await sendMessage(chatId, text, { reply_markup: keyboard });
+  await db.taskApproval.update({
+    where: { id: task.id },
+    data: { verificationMsgId: result.message_id },
+  });
+}
+
+export async function handleVerificationCallback(
+  callbackQueryId: string,
+  data: string,
+  fromId: bigint,
+): Promise<void> {
+  const parts = data.split(':');
+  const action = parts[1];
+  const taskId = Number(parts[2]);
+
+  const task = await db.taskApproval.findUnique({ where: { id: taskId } });
+  const user = await db.sharedUser.findUnique({ where: { telegramId: fromId } });
+  const lang = (user?.language as Lang | undefined) ?? 'uk';
+
+  if (!task) {
+    await answerCallbackQuery(callbackQueryId, t('verify.already_processed', lang));
+    return;
+  }
+  if (task.status !== 'DRAFT') {
+    await answerCallbackQuery(callbackQueryId, t('verify.already_processed', lang));
+    return;
+  }
+  if (task.authorTelegramId !== fromId) {
+    await answerCallbackQuery(callbackQueryId, t('verify.not_author', lang));
+    return;
+  }
+
+  if (action === 'submit') {
+    const updated = await db.taskApproval.update({
+      where: { id: taskId },
+      data: { status: 'PENDING' },
+    });
+    // Remove verification buttons
+    if (task.sourceChatId && task.verificationMsgId) {
+      await editMessageText(
+        task.sourceChatId,
+        task.verificationMsgId,
+        buildVerificationText(task, lang) + `\n\n<i>${t('verify.submitted', lang)}</i>`,
+      ).catch(() => undefined);
+    }
+    // Send to all managers
+    await sendApprovalCard(updated);
+    await answerCallbackQuery(callbackQueryId, t('verify.submitted', lang));
+  } else if (action === 'cancel') {
+    await db.taskApproval.update({
+      where: { id: taskId },
+      data: { status: 'REJECTED' },
+    });
+    if (task.sourceChatId && task.verificationMsgId) {
+      await editMessageText(
+        task.sourceChatId,
+        task.verificationMsgId,
+        buildVerificationText(task, lang) + `\n\n<i>${t('verify.cancelled', lang)}</i>`,
+      ).catch(() => undefined);
+    }
+    await answerCallbackQuery(callbackQueryId, t('verify.cancelled', lang));
+  }
+}
+
+/** Notify the task author when a manager approves or rejects their task. */
+async function notifyAuthor(
+  task: TaskApproval,
+  outcome: 'approved' | 'rejected',
+  managerLang: Lang,
+): Promise<void> {
+  if (!task.authorTelegramId) return;
+  // Skip if the author is a manager/admin (they already see the card)
+  const author = await db.sharedUser.findUnique({ where: { telegramId: task.authorTelegramId } });
+  if (author?.role === 'MANAGER' || author?.role === 'ADMIN') return;
+
+  const lang = (author?.language as Lang | undefined) ?? managerLang;
+  const key = outcome === 'approved' ? 'verify.approved_notice' : 'verify.rejected_notice';
+  const chatId = task.sourceChatId ?? task.authorTelegramId;
+  await sendMessage(chatId, t(key, lang, { title: task.title })).catch(() => undefined);
+}
+
 // ── Pending edits ─────────────────────────────────────────────────────────────
 
 export const pendingEdits = new Map<number, number>();
@@ -187,6 +301,7 @@ export async function handleApprovalCallback(
       });
       await updateAllCards(taskId, buildCardText(task, lang) + t('approval.approved_label', lang));
       await answerCallbackQuery(callbackQueryId, t('approval.approved_toast', lang));
+      await notifyAuthor(task, 'approved', lang);
     } catch (err) {
       await answerCallbackQuery(callbackQueryId, t('approval.ws_error', lang));
       throw err;
@@ -198,6 +313,7 @@ export async function handleApprovalCallback(
     });
     await updateAllCards(taskId, buildCardText(task, lang) + t('approval.rejected_label', lang));
     await answerCallbackQuery(callbackQueryId, t('approval.rejected_toast', lang));
+    await notifyAuthor(task, 'rejected', lang);
   } else if (action === 'edit') {
     pendingEdits.set(Number(config.adminTelegramId), taskId);
     await sendMessage(

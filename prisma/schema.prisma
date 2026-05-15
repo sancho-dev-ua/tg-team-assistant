@@ -12,7 +12,9 @@ datasource db {
 enum Role {
   ADMIN
   MANAGER
-  USER
+  TEAM_MEMBER
+  CLIENT_MEMBER
+  UNASSIGNED
 }
 
 model SharedUser {
@@ -21,7 +23,7 @@ model SharedUser {
   username      String?
   firstName     String?
   language      String         @default("uk")
-  role          Role           @default(USER)
+  role          Role           @default(UNASSIGNED)
   createdAt     DateTime       @default(now())
   taskApprovals TaskApproval[]
 
@@ -58,7 +60,8 @@ model BotSettings {
 // ── Task Service ─────────────────────────────────────────────────────────────
 
 enum ApprovalStatus {
-  PENDING
+  DRAFT    // awaiting author verification
+  PENDING  // awaiting manager approval
   APPROVED
   REJECTED
 }
@@ -85,29 +88,31 @@ model TaskIncomingMessage {
 }
 
 model TaskApproval {
-  id              Int            @id @default(autoincrement())
-  status          ApprovalStatus @default(PENDING)
-  title           String
-  description     String?
-  wsProjectId     String?
-  wsProjectName   String?
-  wsAssigneeEmail String?
-  wsAssigneeName  String?
-  dateStart       String?
-  dateEnd         String?
-  priority        Int?
-  sourceType      SourceType
+  id                Int            @id @default(autoincrement())
+  status            ApprovalStatus @default(DRAFT)
+  title             String
+  description       String?
+  wsProjectId       String?
+  wsProjectName     String?
+  wsAssigneeEmail   String?
+  wsAssigneeName    String?
+  dateStart         String?
+  dateEnd           String?
+  priority          Int?
+  sourceType        SourceType
   sourceForwardFrom String?
-  sourceChatId    BigInt?
-  sourceMessageId Int?
-  sourceText      String
-  aiConfidence    Float?
-  approvalMsgId   Int?
-  reviewedBy      Int?
-  reviewedAt      DateTime?
-  createdAt       DateTime       @default(now())
-  reviewer        SharedUser?    @relation(fields: [reviewedBy], references: [id])
-  notifications   TaskApprovalNotification[]
+  sourceChatId      BigInt?
+  sourceMessageId   Int?
+  sourceText        String
+  aiConfidence      Float?
+  authorTelegramId  BigInt?
+  verificationMsgId Int?
+  approvalMsgId     Int?
+  reviewedBy        Int?
+  reviewedAt        DateTime?
+  createdAt         DateTime       @default(now())
+  reviewer          SharedUser?    @relation(fields: [reviewedBy], references: [id])
+  notifications     TaskApprovalNotification[]
 
   @@map("task_approvals")
 }
@@ -134,9 +139,20 @@ model TaskWsProjectCache {
 }
 
 model TaskWsUserCache {
-  email     String   @id
-  name      String
-  updatedAt DateTime @updatedAt
+  email            String   @id
+  name             String
+  telegramUsername String?
+  isClient         Boolean  @default(false)
+  updatedAt        DateTime @updatedAt
 
   @@map("task_ws_user_cache")
+}
+
+model TaskWsGroupCache {
+  wsId      Int      @id
+  title     String
+  isClient  Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+
+  @@map("task_ws_group_cache")
 }

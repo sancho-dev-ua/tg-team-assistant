@@ -15,6 +15,21 @@ export const uk: Record<string, string> = {
   'approval.due_date': 'Дедлайн',
   'approval.description': 'Опис',
 
+  // Verification card (author stage)
+  'verify.card_title': '📋 Перевірте завдання',
+  'verify.btn_submit': '✅ Надіслати на підтвердження',
+  'verify.btn_cancel': '❌ Скасувати',
+  'verify.submitted': '✅ Завдання надіслано менеджеру на підтвердження.',
+  'verify.cancelled': '❌ Завдання скасовано.',
+  'verify.not_author': '⛔ Тільки автор може підтвердити або скасувати це завдання.',
+  'verify.already_processed': 'Завдання вже оброблено.',
+  'verify.approved_notice': '✅ Ваше завдання <b>{title}</b> підтверджено менеджером та створено у Worksection.',
+  'verify.rejected_notice': '❌ Ваше завдання <b>{title}</b> відхилено менеджером.',
+
+  // UNASSIGNED user messages
+  'user.unassigned': '⏳ Ваш акаунт ще не прив\'язано до Worksection. Менеджер отримав запит на призначення ролі.',
+  'user.unassigned_manager': '⚠️ Новий користувач {mention}({name}) не знайдений у Worksection. Призначте роль вручну командою /addmanager.',
+
   // Approval card buttons
   'approval.btn_approve': '✅ Підтвердити',
   'approval.btn_edit': '✏️ Редагувати',

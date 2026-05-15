@@ -15,6 +15,21 @@ export const en: Record<string, string> = {
   'approval.due_date': 'Due date',
   'approval.description': 'Description',
 
+  // Verification card (author stage)
+  'verify.card_title': '📋 Review your task',
+  'verify.btn_submit': '✅ Submit for approval',
+  'verify.btn_cancel': '❌ Cancel',
+  'verify.submitted': '✅ Task submitted to manager for approval.',
+  'verify.cancelled': '❌ Task cancelled.',
+  'verify.not_author': '⛔ Only the task author can submit or cancel it.',
+  'verify.already_processed': 'Task has already been processed.',
+  'verify.approved_notice': '✅ Your task <b>{title}</b> was approved by the manager and created in Worksection.',
+  'verify.rejected_notice': '❌ Your task <b>{title}</b> was rejected by the manager.',
+
+  // UNASSIGNED user messages
+  'user.unassigned': '⏳ Your account is not yet linked to Worksection. A manager has been notified to assign your role.',
+  'user.unassigned_manager': '⚠️ New user {mention}({name}) is not found in Worksection. Assign their role with /addmanager.',
+
   // Approval card buttons
   'approval.btn_approve': '✅ Approve',
   'approval.btn_edit': '✏️ Edit',

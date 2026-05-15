@@ -128,7 +128,7 @@ export async function handleRemoveManager(msg: Message): Promise<void> {
     return;
   }
 
-  await db.sharedUser.update({ where: { id: user.id }, data: { role: 'USER' } });
+  await db.sharedUser.update({ where: { id: user.id }, data: { role: 'UNASSIGNED' } });
   const name = [user.firstName, user.username ? `@${user.username}` : null]
     .filter(Boolean)
     .join(' ');

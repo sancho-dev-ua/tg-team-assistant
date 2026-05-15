@@ -4,7 +4,7 @@ import type { Lang } from '@tg-team-assistant/shared';
 import { config } from '../config';
 import { sendMessage } from '../telegram';
 import { extractTask } from '../ai';
-import { sendApprovalCard, applyEdit, pendingEdits } from '../approval';
+import { sendVerificationCard, applyEdit, pendingEdits } from '../approval';
 import { sendSetupMenu, applySetupInput, pendingSetup } from './setup';
 import { handleTeam, handleTasks, handleChats, handleAddManager, handleRemoveManager } from './admin';
 import { t } from '../i18n';
@@ -17,18 +17,58 @@ export function setBotInfo(username: string, id: number): void {
   botId = id;
 }
 
+// ── Role auto-assignment from WS user cache ───────────────────────────────────
+
+async function assignRoleFromWsCache(
+  username: string | undefined,
+): Promise<'TEAM_MEMBER' | 'CLIENT_MEMBER' | 'UNASSIGNED'> {
+  if (!username) return 'UNASSIGNED';
+  const wsUser = await db.taskWsUserCache.findFirst({
+    where: { telegramUsername: username.toLowerCase() },
+  });
+  if (!wsUser) return 'UNASSIGNED';
+  return wsUser.isClient ? 'CLIENT_MEMBER' : 'TEAM_MEMBER';
+}
+
 // ── User registration ─────────────────────────────────────────────────────────
 
 async function upsertUser(from: NonNullable<Message['from']>) {
+  const existing = await db.sharedUser.findUnique({ where: { telegramId: BigInt(from.id) } });
+
+  if (existing && existing.role !== 'UNASSIGNED') {
+    return db.sharedUser.update({
+      where: { id: existing.id },
+      data: { username: from.username, firstName: from.first_name },
+    });
+  }
+
+  const role = await assignRoleFromWsCache(from.username);
+
   return db.sharedUser.upsert({
     where: { telegramId: BigInt(from.id) },
-    update: { username: from.username, firstName: from.first_name },
+    update: { username: from.username, firstName: from.first_name, role },
     create: {
       telegramId: BigInt(from.id),
       username: from.username,
       firstName: from.first_name,
+      role,
     },
   });
+}
+
+// ── Notify managers about an unassigned user ──────────────────────────────────
+
+async function notifyManagerAboutUnassignedUser(from: NonNullable<Message['from']>): Promise<void> {
+  const managers = await db.sharedUser.findMany({
+    where: { role: { in: ['ADMIN', 'MANAGER'] } },
+    select: { telegramId: true },
+  });
+  const mention = from.username ? `@${from.username} ` : '';
+  const text = t('user.unassigned_manager', 'uk', { mention, name: from.first_name });
+  const recipientIds = new Set<bigint>([config.adminTelegramId, ...managers.map((m) => m.telegramId)]);
+  for (const id of recipientIds) {
+    await sendMessage(id, text).catch(() => undefined);
+  }
 }
 
 // ── Forward source name ───────────────────────────────────────────────────────
@@ -203,6 +243,14 @@ async function processTaskMessage(
   const user = await upsertUser(from);
   const lang = user.language as Lang;
 
+  if (user.role === 'UNASSIGNED') {
+    if (isPrivate(msg)) {
+      await sendMessage(msg.chat.id, t('user.unassigned', lang));
+    }
+    await notifyManagerAboutUnassignedUser(from);
+    return;
+  }
+
   let extracted;
   try {
     extracted = await extractTask(text, { forwardFrom });
@@ -234,14 +282,12 @@ async function processTaskMessage(
       sourceMessageId: msg.message_id,
       sourceText: text.slice(0, 1000),
       aiConfidence: extracted.confidence,
+      status: 'DRAFT',
+      authorTelegramId: BigInt(from.id),
     },
   });
 
-  await sendApprovalCard(approval);
-
-  if (isPrivate(msg)) {
-    await sendMessage(msg.chat.id, t('message.task_submitted', lang));
-  }
+  await sendVerificationCard(approval, BigInt(msg.chat.id), lang);
 }
 
 function isPrivate(msg: Message): boolean {

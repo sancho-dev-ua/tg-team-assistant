@@ -19,6 +19,8 @@ function makeTask(overrides: Partial<TaskApproval> = {}): TaskApproval {
     sourceChatId: BigInt(100),
     sourceMessageId: 1,
     sourceText: 'Fix login bug',
+    authorTelegramId: null,
+    verificationMsgId: null,
     aiConfidence: 0.85,
     status: 'PENDING',
     approvalMsgId: null,

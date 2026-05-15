@@ -30,6 +30,14 @@ export interface WsMember {
   id: number;
   email: string;
   name: string;
+  group?: string;
+  services?: { chats?: Record<string, string> | unknown[]; socials?: unknown[] };
+}
+
+export interface WsGroup {
+  id: number;
+  title: string;
+  client: number;
 }
 
 interface WsListResponse<T> {
@@ -52,10 +60,35 @@ export async function getMembers(): Promise<WsMember[]> {
   return res.data ?? [];
 }
 
+export async function getGroups(): Promise<WsGroup[]> {
+  const res = await wsCall<WsListResponse<WsGroup>>('get_user_groups');
+  return res.data ?? [];
+}
+
+/** Extract @username from a WS Telegram URL like tg://resolve?domain=@Username */
+function parseTelegramUsername(member: WsMember): string | null {
+  const chats = member.services?.chats;
+  if (!chats || Array.isArray(chats)) return null;
+  const tgUrl = (chats as Record<string, string>)['Telegram'];
+  if (!tgUrl) return null;
+  const match = tgUrl.match(/domain=@(\w+)/i);
+  return match ? match[1].toLowerCase() : null;
+}
+
 export async function refreshCache(): Promise<void> {
-  const [projects, members] = await Promise.all([getProjects(), getMembers()]);
+  const [projects, members, groups] = await Promise.all([getProjects(), getMembers(), getGroups()]);
+
+  // Build a group-name → isClient map for fast lookup
+  const groupClientMap = new Map(groups.map((g) => [g.title.toLowerCase(), g.client === 1]));
 
   await Promise.all([
+    ...groups.map((g) =>
+      db.taskWsGroupCache.upsert({
+        where: { wsId: g.id },
+        update: { title: g.title, isClient: g.client === 1 },
+        create: { wsId: g.id, title: g.title, isClient: g.client === 1 },
+      }),
+    ),
     ...projects.map((p) =>
       db.taskWsProjectCache.upsert({
         where: { wsId: String(p.id) },
@@ -63,13 +96,15 @@ export async function refreshCache(): Promise<void> {
         create: { wsId: String(p.id), name: p.name, status: p.status ?? '', members: '[]' },
       }),
     ),
-    ...members.map((m) =>
-      db.taskWsUserCache.upsert({
+    ...members.map((m) => {
+      const telegramUsername = parseTelegramUsername(m);
+      const isClient = m.group ? (groupClientMap.get(m.group.toLowerCase()) ?? false) : false;
+      return db.taskWsUserCache.upsert({
         where: { email: m.email },
-        update: { name: m.name },
-        create: { email: m.email, name: m.name },
-      }),
-    ),
+        update: { name: m.name, telegramUsername, isClient },
+        create: { email: m.email, name: m.name, telegramUsername, isClient },
+      });
+    }),
   ]);
 }
 

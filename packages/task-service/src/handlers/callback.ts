@@ -2,7 +2,7 @@ import type { Update } from 'grammy/types';
 import { db } from '@tg-team-assistant/shared';
 import { config } from '../config';
 import { answerCallbackQuery, sendMessage } from '../telegram';
-import { handleApprovalCallback, getAdminLang, isApprover } from '../approval';
+import { handleApprovalCallback, handleVerificationCallback, getAdminLang, isApprover } from '../approval';
 import { handleSetupCallback } from './setup';
 import { t } from '../i18n';
 
@@ -22,6 +22,12 @@ export async function handleCallback(update: Update): Promise<void> {
       return;
     }
     await handleSetupCallback(cq.id, cq.data);
+    return;
+  }
+
+  // ── task:submit / task:cancel — author verification (any registered user) ────
+  if (cq.data.startsWith('task:submit:') || cq.data.startsWith('task:cancel:')) {
+    await handleVerificationCallback(cq.id, cq.data, fromId);
     return;
   }
 
