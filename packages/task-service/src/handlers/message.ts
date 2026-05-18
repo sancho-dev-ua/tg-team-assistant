@@ -649,7 +649,6 @@ export async function handleMessage(update: Update): Promise<void> {
     }
     const cleanText = text.replace(new RegExp(`@${botUsername}`, 'gi'), '').trim();
     if (!cleanText) return;
-    console.log(`[mention] chat=${msg.chat.id} from=${from.id}(@${from.username ?? ''}) text="${cleanText.slice(0, 60)}"`);
     await processTaskMessage(cleanText, msg, 'MENTION', from);
     return;
   }
@@ -739,6 +738,10 @@ async function processTaskMessage(
   if (!extracted.isTask || extracted.confidence < 0.4) {
     if (msg.chat.type === 'private') {
       await sendMessage(msg.chat.id, t('message.not_a_task', lang));
+    } else if (sourceType === 'MENTION') {
+      await sendMessage(msg.chat.id, t('message.not_a_task', lang), {
+        reply_parameters: { message_id: msg.message_id },
+      }).catch(() => undefined);
     }
     return;
   }
