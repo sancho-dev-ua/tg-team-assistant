@@ -4,7 +4,7 @@ import type { Lang } from '@tg-team-assistant/shared';
 import { config } from '../config';
 import { sendMessage, sendPhoto } from '../telegram';
 import { extractTask } from '../ai';
-import { sendVerificationCard, applyEdit, pendingEdits, buildCardText, performApprove, performReject, performPickProject, performPickAssignee } from '../approval';
+import { sendVerificationCard, buildCardText, performApprove, performReject, performPickProject, performPickAssignee, pendingFieldEdits, buildEditSubmenuKeyboard, applyFieldEdit, taskViewContext, buildTaskActionsReplyKeyboard, pendingProjectPick, pendingAssigneePick, performSetProject, performSetAssignee } from '../approval';
 import { sendSetupMenu, sendWsSubmenu, sendAiSubmenu, sendManagerRolesMenu, handleSetupCallback, applySetupInput, pendingSetup, pendingManagerRoles } from './setup';
 import { handleTeam, handleTasks, handleChats, handlePending, handleSync } from './admin';
 import { computeRoleFromWs } from './admin';
@@ -106,30 +106,6 @@ for (const lang of ['uk', 'en'] as const) {
   MENU_BTN_MAP[t('setup.ai_btn_openai', lang)] = 'setup:ai:openai';
 }
 
-const taskViewContext = new Map<bigint, number>(); // userId → taskId
-
-function buildTaskActionsReplyKeyboard(
-  task: { id: number; wsProjectId: string | null; wsAssigneeEmail: string | null },
-  lang: Lang,
-): Record<string, unknown> {
-  return {
-    keyboard: [
-      [
-        { text: t('approval.btn_approve', lang) },
-        { text: t('approval.btn_edit', lang) },
-        { text: t('approval.btn_reject', lang) },
-      ],
-      [
-        { text: t(task.wsProjectId ? 'approval.btn_change_project' : 'approval.btn_select_project', lang) },
-        { text: t(task.wsAssigneeEmail ? 'approval.btn_change_assignee' : 'approval.btn_select_assignee', lang) },
-      ],
-      [
-        { text: t('menu.btn_tasks', lang) },
-      ],
-    ],
-    resize_keyboard: true,
-  };
-}
 
 // ── Reply keyboard (persistent panel below text input) ────────────────────────
 
@@ -340,10 +316,215 @@ export async function handleMessage(update: Update): Promise<void> {
     if (handled) return;
   }
 
-  // Admin pending-edit reply
-  if (isAdmin && isPrivate && pendingEdits.has(Number(config.adminTelegramId))) {
-    const handled = await applyEdit(config.adminTelegramId, text);
-    if (handled) return;
+  // ── Project picker intercept ──────────────────────────────────────────────
+  if (isPrivate && pendingProjectPick.has(fromId)) {
+    const { taskId, projects } = pendingProjectPick.get(fromId)!;
+    const { user } = await upsertUser(from);
+    const lang = user.language as Lang;
+    const chatId = BigInt(msg.chat.id);
+
+    if (text === t('nav.btn_back', lang)) {
+      pendingProjectPick.delete(fromId);
+      const task = await db.taskApproval.findUnique({ where: { id: taskId } });
+      if (task) {
+        const result = await sendMessage(chatId, buildCardText(task, lang), {
+          reply_markup: buildTaskActionsReplyKeyboard(task, lang),
+        });
+        taskViewContext.set(fromId, taskId);
+        await db.taskApprovalNotification.upsert({
+          where: { approvalId_recipientTelegramId: { approvalId: taskId, recipientTelegramId: fromId } },
+          update: { messageId: result.message_id },
+          create: { approvalId: taskId, recipientTelegramId: fromId, messageId: result.message_id },
+        });
+      }
+      return;
+    }
+
+    const matchedProject = projects.find((p) => p.name === text);
+    if (matchedProject) {
+      pendingProjectPick.delete(fromId);
+      const updated = await performSetProject(taskId, matchedProject.wsId, lang);
+      const result = await sendMessage(chatId, buildCardText(updated, lang), {
+        reply_markup: buildTaskActionsReplyKeyboard(updated, lang),
+      });
+      taskViewContext.set(fromId, taskId);
+      await db.taskApprovalNotification.upsert({
+        where: { approvalId_recipientTelegramId: { approvalId: taskId, recipientTelegramId: fromId } },
+        update: { messageId: result.message_id },
+        create: { approvalId: taskId, recipientTelegramId: fromId, messageId: result.message_id },
+      });
+    }
+    // unknown text — stay in picker mode
+    return;
+  }
+
+  // ── Assignee picker intercept ─────────────────────────────────────────────
+  if (isPrivate && pendingAssigneePick.has(fromId)) {
+    const { taskId, users } = pendingAssigneePick.get(fromId)!;
+    const { user } = await upsertUser(from);
+    const lang = user.language as Lang;
+    const chatId = BigInt(msg.chat.id);
+
+    if (text === t('nav.btn_back', lang)) {
+      pendingAssigneePick.delete(fromId);
+      const task = await db.taskApproval.findUnique({ where: { id: taskId } });
+      if (task) {
+        const result = await sendMessage(chatId, buildCardText(task, lang), {
+          reply_markup: buildTaskActionsReplyKeyboard(task, lang),
+        });
+        taskViewContext.set(fromId, taskId);
+        await db.taskApprovalNotification.upsert({
+          where: { approvalId_recipientTelegramId: { approvalId: taskId, recipientTelegramId: fromId } },
+          update: { messageId: result.message_id },
+          create: { approvalId: taskId, recipientTelegramId: fromId, messageId: result.message_id },
+        });
+      }
+      return;
+    }
+
+    if (text === t('approval.btn_no_assignee', lang)) {
+      pendingAssigneePick.delete(fromId);
+      const updated = await performSetAssignee(taskId, null, null, lang);
+      const result = await sendMessage(chatId, buildCardText(updated, lang), {
+        reply_markup: buildTaskActionsReplyKeyboard(updated, lang),
+      });
+      taskViewContext.set(fromId, taskId);
+      await db.taskApprovalNotification.upsert({
+        where: { approvalId_recipientTelegramId: { approvalId: taskId, recipientTelegramId: fromId } },
+        update: { messageId: result.message_id },
+        create: { approvalId: taskId, recipientTelegramId: fromId, messageId: result.message_id },
+      });
+      return;
+    }
+
+    const matchedUser = users.find((u) => u.name === text);
+    if (matchedUser) {
+      pendingAssigneePick.delete(fromId);
+      const updated = await performSetAssignee(taskId, matchedUser.email, matchedUser.name, lang);
+      const result = await sendMessage(chatId, buildCardText(updated, lang), {
+        reply_markup: buildTaskActionsReplyKeyboard(updated, lang),
+      });
+      taskViewContext.set(fromId, taskId);
+      await db.taskApprovalNotification.upsert({
+        where: { approvalId_recipientTelegramId: { approvalId: taskId, recipientTelegramId: fromId } },
+        update: { messageId: result.message_id },
+        create: { approvalId: taskId, recipientTelegramId: fromId, messageId: result.message_id },
+      });
+    }
+    // unknown text — stay in picker mode
+    return;
+  }
+
+  // ── Field edit intercept (runs before MENU_BTN_MAP to capture nav.btn_back contextually) ──
+  if (isPrivate && pendingFieldEdits.has(fromId)) {
+    const fieldState = pendingFieldEdits.get(fromId)!;
+    const { taskId } = fieldState;
+    const { user } = await upsertUser(from);
+    const lang = user.language as Lang;
+    const chatId = BigInt(msg.chat.id);
+
+    if (fieldState.mode === 'menu') {
+      if (text === t('approval.btn_edit_title', lang)) {
+        pendingFieldEdits.set(fromId, { mode: 'input', taskId, field: 'title' });
+        await sendMessage(chatId, t('approval.edit_ask_title', lang), {
+          reply_markup: { inline_keyboard: [[
+            { text: t('setup.btn_cancel_input', lang), callback_data: `task:editcancel:${taskId}` },
+          ]] },
+        });
+      } else if (text === t('approval.btn_edit_desc', lang)) {
+        pendingFieldEdits.set(fromId, { mode: 'input', taskId, field: 'description' });
+        await sendMessage(chatId, t('approval.edit_ask_desc', lang), {
+          reply_markup: { inline_keyboard: [[
+            { text: t('approval.btn_clear_field', lang), callback_data: `task:editclear:${taskId}:description` },
+            { text: t('setup.btn_cancel_input', lang), callback_data: `task:editcancel:${taskId}` },
+          ]] },
+        });
+      } else if (text === t('approval.btn_edit_date', lang)) {
+        pendingFieldEdits.set(fromId, { mode: 'input', taskId, field: 'dateEnd' });
+        await sendMessage(chatId, t('approval.edit_ask_date', lang), {
+          reply_markup: { inline_keyboard: [[
+            { text: t('approval.btn_clear_field', lang), callback_data: `task:editclear:${taskId}:dateEnd` },
+            { text: t('setup.btn_cancel_input', lang), callback_data: `task:editcancel:${taskId}` },
+          ]] },
+        });
+      } else if (text === t('nav.btn_back', lang)) {
+        pendingFieldEdits.delete(fromId);
+        const task = await db.taskApproval.findUnique({ where: { id: taskId } });
+        if (task) {
+          const result = await sendMessage(chatId, buildCardText(task, lang), {
+            reply_markup: buildTaskActionsReplyKeyboard(task, lang),
+          });
+          taskViewContext.set(fromId, taskId);
+          await db.taskApprovalNotification.upsert({
+            where: { approvalId_recipientTelegramId: { approvalId: taskId, recipientTelegramId: fromId } },
+            update: { messageId: result.message_id },
+            create: { approvalId: taskId, recipientTelegramId: fromId, messageId: result.message_id },
+          });
+        }
+      }
+      return;
+    }
+
+    if (fieldState.mode === 'input') {
+      // Edit submenu buttons pressed while in input mode — switch field or go back
+      if (text === t('nav.btn_back', lang) || text === t('setup.btn_cancel_input', lang)) {
+        pendingFieldEdits.set(fromId, { mode: 'menu', taskId });
+        await sendMessage(chatId, t('approval.edit_menu_title', lang, { id: taskId }), {
+          reply_markup: buildEditSubmenuKeyboard(lang),
+        });
+        return;
+      }
+      if (text === t('approval.btn_edit_title', lang)) {
+        pendingFieldEdits.set(fromId, { mode: 'input', taskId, field: 'title' });
+        await sendMessage(chatId, t('approval.edit_ask_title', lang), {
+          reply_markup: { inline_keyboard: [[
+            { text: t('setup.btn_cancel_input', lang), callback_data: `task:editcancel:${taskId}` },
+          ]] },
+        });
+        return;
+      }
+      if (text === t('approval.btn_edit_desc', lang)) {
+        pendingFieldEdits.set(fromId, { mode: 'input', taskId, field: 'description' });
+        await sendMessage(chatId, t('approval.edit_ask_desc', lang), {
+          reply_markup: { inline_keyboard: [[
+            { text: t('approval.btn_clear_field', lang), callback_data: `task:editclear:${taskId}:description` },
+            { text: t('setup.btn_cancel_input', lang), callback_data: `task:editcancel:${taskId}` },
+          ]] },
+        });
+        return;
+      }
+      if (text === t('approval.btn_edit_date', lang)) {
+        pendingFieldEdits.set(fromId, { mode: 'input', taskId, field: 'dateEnd' });
+        await sendMessage(chatId, t('approval.edit_ask_date', lang), {
+          reply_markup: { inline_keyboard: [[
+            { text: t('approval.btn_clear_field', lang), callback_data: `task:editclear:${taskId}:dateEnd` },
+            { text: t('setup.btn_cancel_input', lang), callback_data: `task:editcancel:${taskId}` },
+          ]] },
+        });
+        return;
+      }
+
+      // Treat as field value
+      const ok = await applyFieldEdit(taskId, fieldState.field, text, lang);
+      if (ok) {
+        pendingFieldEdits.delete(fromId);
+        const task = await db.taskApproval.findUnique({ where: { id: taskId } });
+        if (task) {
+          const result = await sendMessage(chatId, buildCardText(task, lang), {
+            reply_markup: buildTaskActionsReplyKeyboard(task, lang),
+          });
+          taskViewContext.set(fromId, taskId);
+          await db.taskApprovalNotification.upsert({
+            where: { approvalId_recipientTelegramId: { approvalId: taskId, recipientTelegramId: fromId } },
+            update: { messageId: result.message_id },
+            create: { approvalId: taskId, recipientTelegramId: fromId, messageId: result.message_id },
+          });
+        }
+      } else if (fieldState.field === 'dateEnd') {
+        await sendMessage(chatId, t('approval.edit_invalid_date', lang));
+      }
+      return;
+    }
   }
 
   // ── Reply keyboard menu button ────────────────────────────────────────────
@@ -408,9 +589,9 @@ export async function handleMessage(update: Update): Promise<void> {
         else if (menuAction === 'task:edit' && isAdmin) {
           const taskId = taskViewContext.get(fromId);
           if (taskId) {
-            pendingEdits.set(Number(config.adminTelegramId), taskId);
-            await sendMessage(chatId, t('approval.edit_prompt', lang, { id: taskId }), {
-              reply_markup: { force_reply: true, selective: true },
+            pendingFieldEdits.set(fromId, { mode: 'menu', taskId });
+            await sendMessage(chatId, t('approval.edit_menu_title', lang, { id: taskId }), {
+              reply_markup: buildEditSubmenuKeyboard(lang),
             });
           }
         }

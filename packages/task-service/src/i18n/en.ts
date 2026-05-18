@@ -65,8 +65,18 @@ export const en: Record<string, string> = {
   'approval.approved_label': '\n\n<b>✅ Created in Worksection</b>',
   'approval.rejected_label': '\n\n<b>❌ Rejected</b>',
 
-  // Edit prompt
-  'approval.edit_prompt': '✏️ Editing task #{id}\n\nEnter new data in the format:\n<code>Title\nDescription (optional)\nProject ID (optional)</code>',
+  // Edit submenu
+  'approval.edit_menu_title': '✏️ <b>Editing task #{id}</b>\n\nChoose a field to edit:',
+  'approval.btn_edit_title': '✏️ Title',
+  'approval.btn_edit_desc': '📝 Description',
+  'approval.btn_edit_date': '📅 Due date',
+  'approval.edit_ask_title': 'Enter new title:',
+  'approval.edit_ask_desc': 'Enter new description:',
+  'approval.edit_ask_date': 'Enter due date (YYYY-MM-DD or DD.MM.YYYY):',
+  'approval.btn_clear_field': '🗑 Clear',
+  'approval.field_saved': '✅ Updated',
+  'approval.field_cleared': '✅ Field cleared',
+  'approval.edit_invalid_date': '❌ Invalid date format. Use YYYY-MM-DD or DD.MM.YYYY',
 
   // Chat observation
   'chat.bot_added': '🤖 Bot added to chat <b>{title}</b>.\n\n{observe_prompt}',

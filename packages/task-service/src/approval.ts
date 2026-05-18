@@ -211,6 +211,72 @@ export async function performReject(
   return 'ok';
 }
 
+// ── Picker state (Reply Keyboard pickers) ─────────────────────────────────────
+
+export const pendingProjectPick = new Map<bigint, { taskId: number; projects: { wsId: string; name: string }[] }>();
+export const pendingAssigneePick = new Map<bigint, { taskId: number; users: { email: string; name: string }[] }>();
+
+export function buildProjectReplyKeyboard(projects: { wsId: string; name: string }[], lang: Lang): Record<string, unknown> {
+  return {
+    keyboard: [
+      ...projects.map((p) => [{ text: p.name }]),
+      [{ text: t('nav.btn_back', lang) }],
+    ],
+    resize_keyboard: true,
+  };
+}
+
+export function buildAssigneeReplyKeyboard(users: { email: string; name: string }[], lang: Lang): Record<string, unknown> {
+  return {
+    keyboard: [
+      [{ text: t('approval.btn_no_assignee', lang) }],
+      ...users.map((u) => [{ text: u.name }]),
+      [{ text: t('nav.btn_back', lang) }],
+    ],
+    resize_keyboard: true,
+  };
+}
+
+export async function performSetProject(
+  taskId: number,
+  wsId: string,
+  lang: Lang,
+): Promise<TaskApproval> {
+  const proj = await db.taskWsProjectCache.findUnique({ where: { wsId } });
+  const updated = await db.taskApproval.update({
+    where: { id: taskId },
+    data: { wsProjectId: proj?.wsId ?? null, wsProjectName: proj?.name ?? null },
+  });
+  await Promise.allSettled(
+    (await db.taskApprovalNotification.findMany({ where: { approvalId: taskId } })).map((n) =>
+      editMessageText(n.recipientTelegramId, n.messageId, buildCardText(updated, lang), {
+        reply_markup: buildKeyboard(updated.id, lang, !!updated.wsProjectId, !!updated.wsAssigneeEmail),
+      }),
+    ),
+  );
+  return updated;
+}
+
+export async function performSetAssignee(
+  taskId: number,
+  assigneeEmail: string | null,
+  assigneeName: string | null,
+  lang: Lang,
+): Promise<TaskApproval> {
+  const updated = await db.taskApproval.update({
+    where: { id: taskId },
+    data: { wsAssigneeEmail: assigneeEmail, wsAssigneeName: assigneeName },
+  });
+  await Promise.allSettled(
+    (await db.taskApprovalNotification.findMany({ where: { approvalId: taskId } })).map((n) =>
+      editMessageText(n.recipientTelegramId, n.messageId, buildCardText(updated, lang), {
+        reply_markup: buildKeyboard(updated.id, lang, !!updated.wsProjectId, !!updated.wsAssigneeEmail),
+      }),
+    ),
+  );
+  return updated;
+}
+
 export async function performPickProject(
   taskId: number,
   recipientId: bigint,
@@ -224,8 +290,9 @@ export async function performPickProject(
     await sendMessage(recipientId, t('approval.no_projects', lang));
     return;
   }
+  pendingProjectPick.set(recipientId, { taskId, projects });
   await sendMessage(recipientId, t('approval.select_project', lang), {
-    reply_markup: buildProjectKeyboard(taskId, projects, lang),
+    reply_markup: buildProjectReplyKeyboard(projects, lang),
   });
 }
 
@@ -242,8 +309,9 @@ export async function performPickAssignee(
     await sendMessage(recipientId, t('approval.no_assignees', lang));
     return;
   }
+  pendingAssigneePick.set(recipientId, { taskId, users });
   await sendMessage(recipientId, t('approval.select_assignee', lang), {
-    reply_markup: buildAssigneeKeyboard(taskId, users, lang),
+    reply_markup: buildAssigneeReplyKeyboard(users, lang),
   });
 }
 
@@ -361,9 +429,98 @@ async function notifyAuthor(
   await sendMessage(chatId, t(key, lang, { title: task.title })).catch(() => undefined);
 }
 
-// ── Pending edits ─────────────────────────────────────────────────────────────
+// ── Task view context (userId → taskId for Reply Keyboard actions) ────────────
 
-export const pendingEdits = new Map<number, number>();
+export const taskViewContext = new Map<bigint, number>();
+
+export function buildTaskActionsReplyKeyboard(
+  task: { wsProjectId: string | null; wsAssigneeEmail: string | null },
+  lang: Lang,
+): Record<string, unknown> {
+  return {
+    keyboard: [
+      [
+        { text: t('approval.btn_approve', lang) },
+        { text: t('approval.btn_edit', lang) },
+        { text: t('approval.btn_reject', lang) },
+      ],
+      [
+        { text: t(task.wsProjectId ? 'approval.btn_change_project' : 'approval.btn_select_project', lang) },
+        { text: t(task.wsAssigneeEmail ? 'approval.btn_change_assignee' : 'approval.btn_select_assignee', lang) },
+      ],
+      [{ text: t('menu.btn_tasks', lang) }],
+    ],
+    resize_keyboard: true,
+  };
+}
+
+// ── Field-by-field edit state ─────────────────────────────────────────────────
+
+type FieldEditState =
+  | { mode: 'menu'; taskId: number }
+  | { mode: 'input'; taskId: number; field: 'title' | 'description' | 'dateEnd' };
+
+export const pendingFieldEdits = new Map<bigint, FieldEditState>();
+
+export function buildEditSubmenuKeyboard(lang: Lang): Record<string, unknown> {
+  return {
+    keyboard: [
+      [{ text: t('approval.btn_edit_title', lang) }, { text: t('approval.btn_edit_desc', lang) }],
+      [{ text: t('approval.btn_edit_date', lang) }],
+      [{ text: t('nav.btn_back', lang) }],
+    ],
+    resize_keyboard: true,
+  };
+}
+
+function parseDate(input: string): string | null {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(input)) {
+    const d = new Date(input);
+    return isNaN(d.getTime()) ? null : input;
+  }
+  const m = input.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+  if (m) {
+    const iso = `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`;
+    const d = new Date(iso);
+    return isNaN(d.getTime()) ? null : iso;
+  }
+  return null;
+}
+
+export async function applyFieldEdit(
+  taskId: number,
+  field: 'title' | 'description' | 'dateEnd',
+  value: string,
+  lang: Lang,
+): Promise<boolean> {
+  const trimmed = value.trim();
+  let updateData: Record<string, string | null>;
+
+  if (field === 'title') {
+    if (!trimmed) return false;
+    updateData = { title: trimmed };
+  } else if (field === 'description') {
+    updateData = { description: trimmed === '-' ? null : trimmed };
+  } else {
+    if (trimmed === '-') {
+      updateData = { dateEnd: null };
+    } else {
+      const date = parseDate(trimmed);
+      if (!date) return false;
+      updateData = { dateEnd: date };
+    }
+  }
+
+  const updated = await db.taskApproval.update({ where: { id: taskId }, data: updateData });
+  await Promise.allSettled(
+    (await db.taskApprovalNotification.findMany({ where: { approvalId: taskId } })).map((n) =>
+      editMessageText(n.recipientTelegramId, n.messageId, buildCardText(updated, lang), {
+        reply_markup: buildKeyboard(updated.id, lang, !!updated.wsProjectId, !!updated.wsAssigneeEmail),
+      }),
+    ),
+  );
+  return true;
+}
 
 // ── Callback handlers ─────────────────────────────────────────────────────────
 
@@ -424,87 +581,40 @@ export async function handleApprovalCallback(
     await answerCallbackQuery(callbackQueryId, t('approval.rejected_toast', lang));
     await notifyAuthor(task, 'rejected', lang);
   } else if (action === 'edit') {
-    pendingEdits.set(Number(config.adminTelegramId), taskId);
-    await sendMessage(
-      config.adminTelegramId,
-      t('approval.edit_prompt', lang, { id: taskId }),
-      { reply_markup: { force_reply: true, selective: true } },
-    );
+    pendingFieldEdits.set(fromId, { mode: 'menu', taskId });
+    await sendMessage(fromId, t('approval.edit_menu_title', lang, { id: taskId }), {
+      reply_markup: buildEditSubmenuKeyboard(lang),
+    });
     await answerCallbackQuery(callbackQueryId);
+  } else if (action === 'editcancel') {
+    pendingFieldEdits.set(fromId, { mode: 'menu', taskId });
+    await sendMessage(fromId, t('approval.edit_menu_title', lang, { id: taskId }), {
+      reply_markup: buildEditSubmenuKeyboard(lang),
+    });
+    await answerCallbackQuery(callbackQueryId);
+  } else if (action === 'editclear') {
+    const field = parts[3] as 'description' | 'dateEnd';
+    pendingFieldEdits.delete(fromId);
+    await applyFieldEdit(taskId, field, '-', lang);
+    const clearedTask = await db.taskApproval.findUnique({ where: { id: taskId } });
+    if (clearedTask) {
+      const result = await sendMessage(fromId, buildCardText(clearedTask, lang), {
+        reply_markup: buildTaskActionsReplyKeyboard(clearedTask, lang),
+      });
+      taskViewContext.set(fromId, taskId);
+      await db.taskApprovalNotification.upsert({
+        where: { approvalId_recipientTelegramId: { approvalId: taskId, recipientTelegramId: fromId } },
+        update: { messageId: result.message_id },
+        create: { approvalId: taskId, recipientTelegramId: fromId, messageId: result.message_id },
+      });
+    }
+    await answerCallbackQuery(callbackQueryId, t('approval.field_cleared', lang));
   } else if (action === 'pickproject') {
-    const projects = await db.taskWsProjectCache.findMany({
-      where: { status: 'active' },
-      orderBy: { name: 'asc' },
-    });
-    if (projects.length === 0) {
-      await answerCallbackQuery(callbackQueryId, t('approval.no_projects', lang));
-      return;
-    }
-    const notification = await db.taskApprovalNotification.findUnique({
-      where: { approvalId_recipientTelegramId: { approvalId: taskId, recipientTelegramId: fromId } },
-    });
-    if (notification) {
-      await editMessageReplyMarkup(fromId, notification.messageId, buildProjectKeyboard(taskId, projects, lang));
-    }
+    await performPickProject(taskId, fromId, lang);
     await answerCallbackQuery(callbackQueryId);
-  } else if (action === 'setproject') {
-    const wsId = parts[3];
-    const proj = await db.taskWsProjectCache.findUnique({ where: { wsId } });
-    if (!proj) {
-      await answerCallbackQuery(callbackQueryId, t('approval.not_found', lang));
-      return;
-    }
-    const updated = await db.taskApproval.update({
-      where: { id: taskId },
-      data: { wsProjectId: proj.wsId, wsProjectName: proj.name },
-    });
-    await Promise.allSettled(
-      (await db.taskApprovalNotification.findMany({ where: { approvalId: taskId } })).map((n) =>
-        editMessageText(n.recipientTelegramId, n.messageId, buildCardText(updated, lang), {
-          reply_markup: buildKeyboard(updated.id, lang, true, !!updated.wsAssigneeEmail),
-        }),
-      ),
-    );
-    await answerCallbackQuery(callbackQueryId, t('approval.project_set', lang));
   } else if (action === 'pickassignee') {
-    const users = await db.taskWsUserCache.findMany({
-      where: { isClient: false },
-      orderBy: { name: 'asc' },
-    });
-    if (users.length === 0) {
-      await answerCallbackQuery(callbackQueryId, t('approval.no_assignees', lang));
-      return;
-    }
-    const notification = await db.taskApprovalNotification.findUnique({
-      where: { approvalId_recipientTelegramId: { approvalId: taskId, recipientTelegramId: fromId } },
-    });
-    if (notification) {
-      await editMessageReplyMarkup(fromId, notification.messageId, buildAssigneeKeyboard(taskId, users, lang));
-    }
+    await performPickAssignee(taskId, fromId, lang);
     await answerCallbackQuery(callbackQueryId);
-  } else if (action === 'setassignee') {
-    const emailOrNone = parts.slice(3).join(':');
-    let assigneeEmail: string | null = null;
-    let assigneeName: string | null = null;
-    if (emailOrNone && emailOrNone !== '-') {
-      const wsUser = await db.taskWsUserCache.findUnique({ where: { email: emailOrNone } });
-      if (wsUser) {
-        assigneeEmail = wsUser.email;
-        assigneeName = wsUser.name;
-      }
-    }
-    const updated = await db.taskApproval.update({
-      where: { id: taskId },
-      data: { wsAssigneeEmail: assigneeEmail, wsAssigneeName: assigneeName },
-    });
-    await Promise.allSettled(
-      (await db.taskApprovalNotification.findMany({ where: { approvalId: taskId } })).map((n) =>
-        editMessageText(n.recipientTelegramId, n.messageId, buildCardText(updated, lang), {
-          reply_markup: buildKeyboard(updated.id, lang, !!updated.wsProjectId, !!updated.wsAssigneeEmail),
-        }),
-      ),
-    );
-    await answerCallbackQuery(callbackQueryId, t('approval.assignee_set', lang));
   } else if (action === 'card') {
     const notification = await db.taskApprovalNotification.findUnique({
       where: { approvalId_recipientTelegramId: { approvalId: taskId, recipientTelegramId: fromId } },
@@ -520,36 +630,3 @@ export async function handleApprovalCallback(
   }
 }
 
-export async function applyEdit(adminChatId: bigint, text: string): Promise<boolean> {
-  const taskId = pendingEdits.get(Number(adminChatId));
-  if (taskId == null) return false;
-
-  pendingEdits.delete(Number(adminChatId));
-
-  const lines = text.split('\n').map((l) => l.trim()).filter(Boolean);
-  const newTitle = lines[0];
-  if (!newTitle) return false;
-
-  const updateData: Record<string, unknown> = { title: newTitle, description: lines[1] ?? null };
-
-  if (lines[2]) {
-    const proj = await db.taskWsProjectCache.findUnique({ where: { wsId: lines[2] } });
-    if (proj) {
-      updateData.wsProjectId = proj.wsId;
-      updateData.wsProjectName = proj.name;
-    }
-  }
-
-  const lang = await getAdminLang();
-  const updated = await db.taskApproval.update({ where: { id: taskId }, data: updateData });
-
-  await Promise.allSettled(
-    (await db.taskApprovalNotification.findMany({ where: { approvalId: taskId } })).map((n) =>
-      editMessageText(n.recipientTelegramId, n.messageId, buildCardText(updated, lang), {
-        reply_markup: buildKeyboard(updated.id, lang, !!updated.wsProjectId, !!updated.wsAssigneeEmail),
-      }),
-    ),
-  );
-
-  return true;
-}

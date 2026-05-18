@@ -53,6 +53,8 @@ export async function handleCallback(update: Update): Promise<void> {
     cq.data.startsWith('task:setproject:') ||
     cq.data.startsWith('task:pickassignee:') ||
     cq.data.startsWith('task:setassignee:') ||
+    cq.data.startsWith('task:editcancel:') ||
+    cq.data.startsWith('task:editclear:') ||
     cq.data.startsWith('task:card:')
   ) {
     if (!approver) {

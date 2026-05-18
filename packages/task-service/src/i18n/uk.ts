@@ -65,8 +65,18 @@ export const uk: Record<string, string> = {
   'approval.approved_label': '\n\n<b>✅ Створено у Worksection</b>',
   'approval.rejected_label': '\n\n<b>❌ Відхилено</b>',
 
-  // Edit prompt
-  'approval.edit_prompt': "✏️ Редагування завдання #{id}\n\nВведіть нові дані у форматі:\n<code>Назва\nОпис (необов'язково)\nID проєкту (необов'язково)</code>",
+  // Edit submenu
+  'approval.edit_menu_title': '✏️ <b>Редагування завдання #{id}</b>\n\nОберіть поле для зміни:',
+  'approval.btn_edit_title': '✏️ Назва',
+  'approval.btn_edit_desc': '📝 Опис',
+  'approval.btn_edit_date': '📅 Дедлайн',
+  'approval.edit_ask_title': 'Введіть нову назву:',
+  'approval.edit_ask_desc': 'Введіть новий опис:',
+  'approval.edit_ask_date': 'Введіть дедлайн (РРРР-ММ-ДД або ДД.ММ.РРРР):',
+  'approval.btn_clear_field': '🗑 Очистити',
+  'approval.field_saved': '✅ Оновлено',
+  'approval.field_cleared': '✅ Поле очищено',
+  'approval.edit_invalid_date': '❌ Невірний формат дати. Використовуйте РРРР-ММ-ДД або ДД.ММ.РРРР',
 
   // Chat observation
   'chat.bot_added': '🤖 Бот доданий до чату <b>{title}</b>.\n\n{observe_prompt}',
