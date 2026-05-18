@@ -150,7 +150,9 @@ export const en: Record<string, string> = {
   // Worksection submenu
   'setup.ws_btn_domain': '🌐 Domain',
   'setup.ws_btn_key': '🔑 API Key',
+  'setup.btn_save_input': '💾 Save',
   'setup.btn_cancel_input': '❌ Cancel',
+  'setup.input_staged': '✏️ Value received (hidden). Press 💾 Save to apply.',
   'setup.ws_no_domain': '⚠️ Configure the Worksection domain first.',
   'setup.ws_domain_saved': '✅ Domain saved: <b>{domain}</b>',
 

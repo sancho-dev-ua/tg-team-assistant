@@ -150,7 +150,9 @@ export const uk: Record<string, string> = {
   // Worksection submenu
   'setup.ws_btn_domain': '🌐 Домен',
   'setup.ws_btn_key': '🔑 API ключ',
+  'setup.btn_save_input': '💾 Зберегти',
   'setup.btn_cancel_input': '❌ Скасувати',
+  'setup.input_staged': '✏️ Значення отримано (приховано). Натисніть 💾 Зберегти для підтвердження.',
   'setup.ws_no_domain': '⚠️ Спочатку налаштуйте домен Worksection.',
   'setup.ws_domain_saved': '✅ Домен збережено: <b>{domain}</b>',
 

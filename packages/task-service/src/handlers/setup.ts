@@ -65,11 +65,11 @@ export async function sendManagerRolesMenu(chatId: bigint | number, lang: Lang):
 // ── Pending setup state ───────────────────────────────────────────────────────
 
 type SetupStep =
-  | { step: 'ws_domain' }
-  | { step: 'ws_key'; domain: string }
-  | { step: 'ai_key'; provider: string }
-  | { step: 'ai_model'; provider: string; apiKey: string }
-  | { step: 'scan_cron' };
+  | { step: 'ws_domain'; pendingInput?: string }
+  | { step: 'ws_key'; domain: string; pendingInput?: string }
+  | { step: 'ai_key'; provider: string; pendingInput?: string }
+  | { step: 'ai_model'; provider: string; apiKey: string; pendingInput?: string }
+  | { step: 'scan_cron'; pendingInput?: string };
 
 // adminChatId → current step
 export const pendingSetup = new Map<number, SetupStep>();
@@ -114,11 +114,14 @@ export async function sendAiSubmenu(chatId: bigint | number, lang: Lang): Promis
   });
 }
 
-// ── Cancel keyboard (shown during text-input prompts) ─────────────────────────
+// ── Input keyboard (shown during text-input prompts) ──────────────────────────
 
-function cancelKeyboard(lang: Lang): Record<string, unknown> {
+function inputKeyboard(lang: Lang): Record<string, unknown> {
   return {
-    keyboard: [[{ text: t('setup.btn_cancel_input', lang) }]],
+    keyboard: [[
+      { text: t('setup.btn_save_input', lang) },
+      { text: t('setup.btn_cancel_input', lang) },
+    ]],
     resize_keyboard: true,
   };
 }
@@ -177,7 +180,7 @@ export async function handleSetupCallback(
   if (data === 'task:setup:ws:domain') {
     pendingSetup.set(Number(adminId), { step: 'ws_domain' });
     await sendMessage(adminId, t('setup.ws_ask_domain', lang), {
-      reply_markup: cancelKeyboard(lang),
+      reply_markup: inputKeyboard(lang),
     });
     if (callbackQueryId) await answerCallbackQuery(callbackQueryId);
     return;
@@ -193,7 +196,7 @@ export async function handleSetupCallback(
     }
     pendingSetup.set(Number(adminId), { step: 'ws_key', domain: settings.wsDomain });
     await sendMessage(adminId, t('setup.ws_ask_key', lang, { domain: settings.wsDomain }, true), {
-      reply_markup: cancelKeyboard(lang),
+      reply_markup: inputKeyboard(lang),
     });
     if (callbackQueryId) await answerCallbackQuery(callbackQueryId);
     return;
@@ -211,7 +214,7 @@ export async function handleSetupCallback(
     const provider = data.split(':')[3];
     pendingSetup.set(Number(adminId), { step: 'ai_key', provider });
     await sendMessage(adminId, t('setup.ai_ask_key', lang, { provider }), {
-      reply_markup: cancelKeyboard(lang),
+      reply_markup: inputKeyboard(lang),
     });
     if (callbackQueryId) await answerCallbackQuery(callbackQueryId);
     return;
@@ -223,7 +226,7 @@ export async function handleSetupCallback(
     const timeDisplay = cronToTime(settings.scanCronExpr) ?? settings.scanCronExpr;
     pendingSetup.set(Number(adminId), { step: 'scan_cron' });
     await sendMessage(adminId, t('setup.scan_ask_time', lang, { time: timeDisplay, tz: settings.timezone }), {
-      reply_markup: cancelKeyboard(lang),
+      reply_markup: inputKeyboard(lang),
     });
     if (callbackQueryId) await answerCallbackQuery(callbackQueryId);
     return;
@@ -296,7 +299,76 @@ export async function applySetupInput(
 
   const lang = await getAdminLang();
 
-  // ── Cancel (from cancel keyboard button) ──────────────────────────────────
+  // ── Save (commit staged input) ────────────────────────────────────────────
+  if (text === t('setup.btn_save_input', lang)) {
+    if (state.step === 'ws_domain') {
+      const domain = state.pendingInput;
+      pendingSetup.delete(Number(adminChatId));
+      if (domain) {
+        await updateSettings({ wsDomain: domain });
+        await sendMessage(adminChatId, t('setup.ws_domain_saved', lang, { domain }, true));
+      }
+      await sendWsSubmenu(adminChatId, lang);
+    } else if (state.step === 'ws_key') {
+      const { domain, pendingInput: apiKey } = state;
+      pendingSetup.delete(Number(adminChatId));
+      if (apiKey) {
+        try {
+          await updateSettings({ wsDomain: domain, wsAdminKey: apiKey });
+          const [projects, members] = await Promise.all([getProjects(), getMembers()]);
+          await sendMessage(
+            adminChatId,
+            t('setup.ws_saved', lang, { domain, projects: projects.length, users: members.length }, true),
+          );
+        } catch (err) {
+          await sendMessage(adminChatId, t('setup.ws_error', lang, { error: String(err) }, true));
+        }
+      }
+      await sendSetupMenu(adminChatId, lang);
+    } else if (state.step === 'ai_key') {
+      const { provider, pendingInput: apiKey } = state;
+      if (apiKey) {
+        pendingSetup.set(Number(adminChatId), { step: 'ai_model', provider, apiKey });
+        await sendMessage(adminChatId, t('setup.ai_ask_model', lang, { provider }), {
+          reply_markup: inputKeyboard(lang),
+        });
+      } else {
+        pendingSetup.delete(Number(adminChatId));
+        await sendAiSubmenu(adminChatId, lang);
+      }
+    } else if (state.step === 'ai_model') {
+      const { provider, apiKey } = state;
+      const currentSettings = await getSettings();
+      const defaultModel = provider === 'openai' ? config.openaiModel : config.claudeModel;
+      const model = state.pendingInput ?? currentSettings.aiModel ?? defaultModel;
+      pendingSetup.delete(Number(adminChatId));
+      await updateSettings({ aiProvider: provider, aiApiKey: apiKey, aiModel: model });
+      await sendMessage(adminChatId, t('setup.ai_saved', lang, { provider, model }, true));
+      await sendSetupMenu(adminChatId, lang);
+    } else {
+      // scan_cron
+      const pendingTime = state.pendingInput;
+      pendingSetup.delete(Number(adminChatId));
+      if (pendingTime) {
+        const cronExpr = timeToCron(pendingTime);
+        if (cronExpr) {
+          const currentSettings = await getSettings();
+          await updateSettings({ scanCronExpr: cronExpr });
+          restartScheduler(cronExpr, currentSettings.timezone);
+          const timeDisplay = cronToTime(cronExpr)!;
+          await sendMessage(adminChatId, t('setup.scan_saved', lang, { time: timeDisplay, tz: currentSettings.timezone }, true));
+        } else {
+          pendingSetup.set(Number(adminChatId), { step: 'scan_cron' });
+          await sendMessage(adminChatId, t('setup.scan_invalid', lang));
+          return true;
+        }
+      }
+      await sendSetupMenu(adminChatId, lang);
+    }
+    return true;
+  }
+
+  // ── Cancel (discard staged input, go back) ────────────────────────────────
   if (text === t('setup.btn_cancel_input', lang)) {
     const step = state.step;
     pendingSetup.delete(Number(adminChatId));
@@ -310,74 +382,40 @@ export async function applySetupInput(
     return true;
   }
 
-  // ── WS domain step ────────────────────────────────────────────────────────
+  // ── Stage typed input ─────────────────────────────────────────────────────
+
   if (state.step === 'ws_domain') {
     const domain = text.trim().replace(/^https?:\/\//, '').replace(/\/$/, '');
-    pendingSetup.delete(Number(adminChatId));
-    await updateSettings({ wsDomain: domain });
-    await sendMessage(adminChatId, t('setup.ws_domain_saved', lang, { domain }, true));
-    await sendWsSubmenu(adminChatId, lang);
+    pendingSetup.set(Number(adminChatId), { step: 'ws_domain', pendingInput: domain });
     return true;
   }
 
-  // ── WS key step ──────────────────────────────────────────────────────────
   if (state.step === 'ws_key') {
-    const apiKey = text.trim();
     await deleteMessage(adminChatId, messageId);
-    pendingSetup.delete(Number(adminChatId));
-    try {
-      await updateSettings({ wsDomain: state.domain, wsAdminKey: apiKey });
-      const [projects, members] = await Promise.all([getProjects(), getMembers()]);
-      await sendMessage(
-        adminChatId,
-        t('setup.ws_saved', lang, { domain: state.domain, projects: projects.length, users: members.length }, true),
-      );
-    } catch (err) {
-      await sendMessage(adminChatId, t('setup.ws_error', lang, { error: String(err) }, true));
-    }
-    await sendSetupMenu(adminChatId, lang);
+    pendingSetup.set(Number(adminChatId), { step: 'ws_key', domain: state.domain, pendingInput: text.trim() });
+    await sendMessage(adminChatId, t('setup.input_staged', lang), { reply_markup: inputKeyboard(lang) });
     return true;
   }
 
-  // ── AI key step ──────────────────────────────────────────────────────────
   if (state.step === 'ai_key') {
-    const apiKey = text.trim();
     await deleteMessage(adminChatId, messageId);
-    pendingSetup.set(Number(adminChatId), { step: 'ai_model', provider: state.provider, apiKey });
-    await sendMessage(
-      adminChatId,
-      t('setup.ai_ask_model', lang, { provider: state.provider }),
-      { reply_markup: cancelKeyboard(lang) },
-    );
+    pendingSetup.set(Number(adminChatId), { step: 'ai_key', provider: state.provider, pendingInput: text.trim() });
+    await sendMessage(adminChatId, t('setup.input_staged', lang), { reply_markup: inputKeyboard(lang) });
     return true;
   }
 
-  // ── AI model step ────────────────────────────────────────────────────────
   if (state.step === 'ai_model') {
-    const currentSettings = await getSettings();
-    const defaultModel = state.provider === 'openai' ? config.openaiModel : config.claudeModel;
-    const model = text.trim() === '/skip' ? (currentSettings.aiModel || defaultModel) : text.trim();
-    pendingSetup.delete(Number(adminChatId));
-    await updateSettings({ aiProvider: state.provider, aiApiKey: state.apiKey, aiModel: model });
-    await sendMessage(adminChatId, t('setup.ai_saved', lang, { provider: state.provider, model }, true));
-    await sendSetupMenu(adminChatId, lang);
+    pendingSetup.set(Number(adminChatId), { step: 'ai_model', provider: state.provider, apiKey: state.apiKey, pendingInput: text.trim() });
     return true;
   }
 
-  // ── Scan time step ───────────────────────────────────────────────────────
   if (state.step === 'scan_cron') {
     const cronExpr = timeToCron(text.trim());
     if (!cronExpr) {
       await sendMessage(adminChatId, t('setup.scan_invalid', lang));
       return true;
     }
-    pendingSetup.delete(Number(adminChatId));
-    const currentSettings = await getSettings();
-    await updateSettings({ scanCronExpr: cronExpr });
-    restartScheduler(cronExpr, currentSettings.timezone);
-    const timeDisplay = cronToTime(cronExpr)!;
-    await sendMessage(adminChatId, t('setup.scan_saved', lang, { time: timeDisplay, tz: currentSettings.timezone }, true));
-    await sendSetupMenu(adminChatId, lang);
+    pendingSetup.set(Number(adminChatId), { step: 'scan_cron', pendingInput: text.trim() });
     return true;
   }
 
