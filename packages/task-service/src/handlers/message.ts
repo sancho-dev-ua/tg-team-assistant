@@ -649,6 +649,7 @@ export async function handleMessage(update: Update): Promise<void> {
     }
     const cleanText = text.replace(new RegExp(`@${botUsername}`, 'gi'), '').trim();
     if (!cleanText) return;
+    console.log(`[mention] chat=${msg.chat.id} from=${from.id}(@${from.username ?? ''}) text="${cleanText.slice(0, 60)}"`);
     await processTaskMessage(cleanText, msg, 'MENTION', from);
     return;
   }
@@ -667,15 +668,17 @@ export async function handleMessage(update: Update): Promise<void> {
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function isBotMentioned(msg: Message): boolean {
+  if (!botUsername) return false;
   const msgRecord = msg as unknown as Record<string, unknown>;
   const fullText = msg.text || msgRecord.caption as string | undefined;
   const entities = [
     ...(msg.entities ?? []),
     ...((msgRecord.caption_entities as typeof msg.entities) ?? []),
   ];
+  const botMention = `@${botUsername}`.toLowerCase();
   return entities.some((e) => {
     if (e.type === 'mention' && fullText) {
-      return fullText.slice(e.offset, e.offset + e.length) === `@${botUsername}`;
+      return fullText.slice(e.offset, e.offset + e.length).toLowerCase() === botMention;
     }
     if (e.type === 'text_mention') {
       const user = (e as unknown as Record<string, unknown>).user as { id: number } | undefined;
@@ -720,9 +723,7 @@ async function processTaskMessage(
   }
 
   if (user.role === 'UNASSIGNED') {
-    if (msg.chat.type === 'private') {
-      await sendMessage(msg.chat.id, t('user.unassigned', lang));
-    }
+    await sendMessage(msg.chat.id, t('user.unassigned', lang)).catch(() => undefined);
     await notifyManagerAboutUnassignedUser(from);
     return;
   }
