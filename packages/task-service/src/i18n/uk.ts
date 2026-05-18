@@ -133,7 +133,7 @@ export const uk: Record<string, string> = {
   'setup.ws_ok': '🔌 Worksection: ✅ {domain}',
   'setup.ws_none': '🔌 Worksection: ❌ не налаштовано',
   'setup.ai_status': '🤖 AI: {provider} / {model}',
-  'setup.scan_status': '🕐 Розклад: <code>{cron}</code> ({tz})',
+  'setup.scan_status': '🕐 Сканування: {time} ({tz})',
   'setup.btn_ws': '🔌 Worksection',
   'setup.btn_ai': '🤖 AI провайдер',
   'setup.btn_scan': '🕐 Розклад',
@@ -169,9 +169,9 @@ export const uk: Record<string, string> = {
   'setup.ai_saved': '✅ AI налаштовано: <b>{provider}</b> / <code>{model}</code>',
 
   // Scan schedule setup flow
-  'setup.scan_ask_cron': 'Поточний розклад: <code>{cron}</code>\n\nВведіть новий cron вираз або /skip для збереження поточного:',
-  'setup.scan_saved': '✅ Розклад оновлено: <code>{cron}</code>',
-  'setup.scan_invalid': '❌ Невірний cron вираз. Спробуйте ще раз.',
+  'setup.scan_ask_time': 'Поточний час сканування: <b>{time}</b> ({tz})\n\nВведіть новий час у форматі ГГ:ХХ\n<i>наприклад: 20:00</i>',
+  'setup.scan_saved': '✅ Час сканування оновлено: <b>{time}</b> ({tz})',
+  'setup.scan_invalid': '❌ Невірний формат. Введіть час у форматі ГГ:ХХ, наприклад: <code>20:00</code>',
 
   // WS connection test
   'setup.testws_ok': '✅ З\'єднання успішне.\nПроєктів: {projects}, Користувачів: {users}',

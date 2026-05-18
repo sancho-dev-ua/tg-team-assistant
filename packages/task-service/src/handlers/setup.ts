@@ -7,7 +7,31 @@ import { restartScheduler } from '../scheduler';
 import { sendMessage, deleteMessage, answerCallbackQuery } from '../telegram';
 import { getAdminLang } from '../approval';
 import { t } from '../i18n';
-import cron from 'node-cron';
+
+// ── Schedule time helpers ─────────────────────────────────────────────────────
+
+/** Parse a daily cron expression ("M H * * *") → "HH:MM", or null if not a simple daily schedule. */
+export function cronToTime(cronExpr: string): string | null {
+  const parts = cronExpr.trim().split(/\s+/);
+  if (parts.length !== 5) return null;
+  const [min, hour, dom, mon, dow] = parts;
+  if (dom !== '*' || mon !== '*' || dow !== '*') return null;
+  if (!/^\d+$/.test(min) || !/^\d+$/.test(hour)) return null;
+  const h = parseInt(hour, 10);
+  const m = parseInt(min, 10);
+  if (h > 23 || m > 59) return null;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+/** Parse "HH:MM" (or "H:MM") → cron expression "M H * * *", or null if invalid. */
+function timeToCron(input: string): string | null {
+  const match = input.trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return null;
+  const h = parseInt(match[1], 10);
+  const m = parseInt(match[2], 10);
+  if (h > 23 || m > 59) return null;
+  return `${m} ${h} * * *`;
+}
 
 // ── Pending manager-role selection (in-memory until Save) ─────────────────────
 // adminId → Set of toggled WS roles
@@ -107,7 +131,8 @@ export async function sendSetupMenu(chatId: bigint | number, lang: Lang): Promis
     ? t('setup.ws_ok', lang, { domain: settings.wsDomain })
     : t('setup.ws_none', lang);
   const aiLine = t('setup.ai_status', lang, { provider: settings.aiProvider, model: settings.aiModel });
-  const scanLine = t('setup.scan_status', lang, { cron: settings.scanCronExpr, tz: settings.timezone });
+  const timeDisplay = cronToTime(settings.scanCronExpr) ?? settings.scanCronExpr;
+  const scanLine = t('setup.scan_status', lang, { time: timeDisplay, tz: settings.timezone });
   const text = t('setup.title', lang, { lines: [wsLine, aiLine, scanLine].join('\n') });
   await sendMessage(chatId, text, {
     reply_markup: {
@@ -192,11 +217,12 @@ export async function handleSetupCallback(
     return;
   }
 
-  // task:setup:scan — start cron prompt
+  // task:setup:scan — start time prompt
   if (data === 'task:setup:scan') {
     const settings = await getSettings();
+    const timeDisplay = cronToTime(settings.scanCronExpr) ?? settings.scanCronExpr;
     pendingSetup.set(Number(adminId), { step: 'scan_cron' });
-    await sendMessage(adminId, t('setup.scan_ask_cron', lang, { cron: settings.scanCronExpr }), {
+    await sendMessage(adminId, t('setup.scan_ask_time', lang, { time: timeDisplay, tz: settings.timezone }), {
       reply_markup: cancelKeyboard(lang),
     });
     if (callbackQueryId) await answerCallbackQuery(callbackQueryId);
@@ -338,15 +364,10 @@ export async function applySetupInput(
     return true;
   }
 
-  // ── Scan cron step ───────────────────────────────────────────────────────
+  // ── Scan time step ───────────────────────────────────────────────────────
   if (state.step === 'scan_cron') {
-    if (text.trim() === '/skip') {
-      pendingSetup.delete(Number(adminChatId));
-      await sendSetupMenu(adminChatId, lang);
-      return true;
-    }
-    const cronExpr = text.trim();
-    if (!cron.validate(cronExpr)) {
+    const cronExpr = timeToCron(text.trim());
+    if (!cronExpr) {
       await sendMessage(adminChatId, t('setup.scan_invalid', lang));
       return true;
     }
@@ -354,7 +375,8 @@ export async function applySetupInput(
     const currentSettings = await getSettings();
     await updateSettings({ scanCronExpr: cronExpr });
     restartScheduler(cronExpr, currentSettings.timezone);
-    await sendMessage(adminChatId, t('setup.scan_saved', lang, { cron: cronExpr }, true));
+    const timeDisplay = cronToTime(cronExpr)!;
+    await sendMessage(adminChatId, t('setup.scan_saved', lang, { time: timeDisplay, tz: currentSettings.timezone }, true));
     await sendSetupMenu(adminChatId, lang);
     return true;
   }

@@ -133,7 +133,7 @@ export const en: Record<string, string> = {
   'setup.ws_ok': '🔌 Worksection: ✅ {domain}',
   'setup.ws_none': '🔌 Worksection: ❌ not configured',
   'setup.ai_status': '🤖 AI: {provider} / {model}',
-  'setup.scan_status': '🕐 Schedule: <code>{cron}</code> ({tz})',
+  'setup.scan_status': '🕐 Scan: {time} ({tz})',
   'setup.btn_ws': '🔌 Worksection',
   'setup.btn_ai': '🤖 AI provider',
   'setup.btn_scan': '🕐 Schedule',
@@ -169,9 +169,9 @@ export const en: Record<string, string> = {
   'setup.ai_saved': '✅ AI configured: <b>{provider}</b> / <code>{model}</code>',
 
   // Scan schedule setup flow
-  'setup.scan_ask_cron': 'Current schedule: <code>{cron}</code>\n\nEnter a new cron expression or /skip to keep the current one:',
-  'setup.scan_saved': '✅ Schedule updated: <code>{cron}</code>',
-  'setup.scan_invalid': '❌ Invalid cron expression. Please try again.',
+  'setup.scan_ask_time': 'Current scan time: <b>{time}</b> ({tz})\n\nEnter new time in HH:MM format\n<i>e.g. 20:00</i>',
+  'setup.scan_saved': '✅ Scan time updated: <b>{time}</b> ({tz})',
+  'setup.scan_invalid': '❌ Invalid format. Enter time as HH:MM, e.g. <code>20:00</code>',
 
   // WS connection test
   'setup.testws_ok': '✅ Connection successful.\nProjects: {projects}, Users: {users}',
