@@ -320,10 +320,11 @@ export async function handleMessage(update: Update): Promise<void> {
   if (isPrivate && pendingProjectPick.has(fromId)) {
     const { taskId, projects } = pendingProjectPick.get(fromId)!;
     const { user } = await upsertUser(from);
-    const lang = user.language as Lang;
+    const lang = (user.language ?? 'uk') as Lang;
     const chatId = BigInt(msg.chat.id);
 
-    if (text === t('nav.btn_back', lang)) {
+    // Back — check both languages to survive keyboard/user-lang mismatch
+    if (text === t('nav.btn_back', 'uk') || text === t('nav.btn_back', 'en')) {
       pendingProjectPick.delete(fromId);
       const task = await db.taskApproval.findUnique({ where: { id: taskId } });
       if (task) {
@@ -353,19 +354,23 @@ export async function handleMessage(update: Update): Promise<void> {
         update: { messageId: result.message_id },
         create: { approvalId: taskId, recipientTelegramId: fromId, messageId: result.message_id },
       });
+      return;
     }
-    // unknown text — stay in picker mode
-    return;
+
+    // Unknown text: if it's a main menu button exit picker and fall through; otherwise stay in picker
+    if (!MENU_BTN_MAP[text]) return;
+    pendingProjectPick.delete(fromId);
   }
 
   // ── Assignee picker intercept ─────────────────────────────────────────────
   if (isPrivate && pendingAssigneePick.has(fromId)) {
     const { taskId, users } = pendingAssigneePick.get(fromId)!;
     const { user } = await upsertUser(from);
-    const lang = user.language as Lang;
+    const lang = (user.language ?? 'uk') as Lang;
     const chatId = BigInt(msg.chat.id);
 
-    if (text === t('nav.btn_back', lang)) {
+    // Back — check both languages
+    if (text === t('nav.btn_back', 'uk') || text === t('nav.btn_back', 'en')) {
       pendingAssigneePick.delete(fromId);
       const task = await db.taskApproval.findUnique({ where: { id: taskId } });
       if (task) {
@@ -382,7 +387,8 @@ export async function handleMessage(update: Update): Promise<void> {
       return;
     }
 
-    if (text === t('approval.btn_no_assignee', lang)) {
+    // "No assignee" — check both languages
+    if (text === t('approval.btn_no_assignee', 'uk') || text === t('approval.btn_no_assignee', 'en')) {
       pendingAssigneePick.delete(fromId);
       const updated = await performSetAssignee(taskId, null, null, lang);
       const result = await sendMessage(chatId, buildCardText(updated, lang), {
@@ -410,9 +416,12 @@ export async function handleMessage(update: Update): Promise<void> {
         update: { messageId: result.message_id },
         create: { approvalId: taskId, recipientTelegramId: fromId, messageId: result.message_id },
       });
+      return;
     }
-    // unknown text — stay in picker mode
-    return;
+
+    // Unknown text: if it's a main menu button exit picker and fall through; otherwise stay in picker
+    if (!MENU_BTN_MAP[text]) return;
+    pendingAssigneePick.delete(fromId);
   }
 
   // ── Field edit intercept (runs before MENU_BTN_MAP to capture nav.btn_back contextually) ──
