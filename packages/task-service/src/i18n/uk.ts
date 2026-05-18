@@ -43,6 +43,7 @@ export const uk: Record<string, string> = {
   'approval.btn_select_project': '📂 Вибрати проєкт',
   'approval.btn_change_project': '📂 Змінити проєкт',
   'approval.btn_back': '← Назад',
+  'approval.select_project': 'Оберіть проєкт:',
 
   // Approval callback toasts
   'approval.not_found': 'Завдання не знайдено',
@@ -87,6 +88,8 @@ export const uk: Record<string, string> = {
   'admin.team_empty': 'Немає призначених менеджерів або адміністраторів.',
   'admin.team_entry_admin': '🔑 Admin — {name}',
   'admin.team_entry_manager': '👤 Manager — {name}',
+  'admin.team_entry_member': '👤 Member — {name}',
+  'admin.team_entry_client': '🤝 Client — {name}',
   'admin.tasks_title': '📋 <b>Очікують підтвердження: {count}</b>',
   'admin.tasks_empty': '✅ Немає завдань, що очікують підтвердження.',
   'admin.user_not_found': '❌ Користувач не знайдений.',
@@ -103,6 +106,19 @@ export const uk: Record<string, string> = {
   'admin.user_deleted': '✅ Користувача видалено',
   'admin.sync_started': '🔄 Синхронізую ролі з Worksection…',
   'admin.sync_done': '✅ Синхронізацію завершено. Оновлено: {count}.',
+
+  // Navigation
+  'nav.btn_back': '← Назад',
+  'nav.btn_menu': '🏠 Головне меню',
+
+  // Menu card buttons
+  'menu.title': '📋 Меню',
+  'menu.btn_tasks': '📋 Завдання',
+  'menu.btn_team': '👥 Команда',
+  'menu.btn_chats': '💬 Чати',
+  'menu.btn_pending': '⏳ Очікують',
+  'menu.btn_sync': '🔄 Синхронізувати',
+  'menu.btn_setup': '⚙️ Налаштування',
 
   // Language switch
   'language.set': '✅ Мову змінено на <b>Українську</b>.',
@@ -126,7 +142,17 @@ export const uk: Record<string, string> = {
   'setup.admin_only': '⛔ Команди налаштування доступні лише адміністратору.',
   'setup.mgrrole_choose': 'Оберіть ролі Worksection, яким надається доступ <b>Менеджера</b> у боті.\nНатисніть для перемикання (✅ = активно):',
   'setup.mgrrole_no_roles': '⚠️ Ролей WS у кеші немає — спочатку синхронізуйте користувачів.',
-  'setup.mgrrole_toggled': '{state} <b>{role}</b>',
+  'setup.mgrrole_btn_save': '💾 Зберегти',
+  'setup.mgrrole_btn_cancel': '✖️ Скасувати',
+  'setup.mgrrole_saved': '✅ Ролі менеджера оновлено.',
+  'setup.mgrrole_cancelled': 'Скасовано.',
+
+  // Worksection submenu
+  'setup.ws_btn_domain': '🌐 Домен',
+  'setup.ws_btn_key': '🔑 API ключ',
+  'setup.btn_cancel_input': '❌ Скасувати',
+  'setup.ws_no_domain': '⚠️ Спочатку налаштуйте домен Worksection.',
+  'setup.ws_domain_saved': '✅ Домен збережено: <b>{domain}</b>',
 
   // Worksection setup flow
   'setup.ws_ask_domain': 'Введіть домен Worksection:\n<i>наприклад: myteam.worksection.com</i>',

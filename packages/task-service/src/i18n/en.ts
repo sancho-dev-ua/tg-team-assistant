@@ -43,6 +43,7 @@ export const en: Record<string, string> = {
   'approval.btn_select_project': '📂 Select project',
   'approval.btn_change_project': '📂 Change project',
   'approval.btn_back': '← Back',
+  'approval.select_project': 'Select a project:',
 
   // Approval callback toasts
   'approval.not_found': 'Task not found',
@@ -87,6 +88,8 @@ export const en: Record<string, string> = {
   'admin.team_empty': 'No managers or administrators assigned.',
   'admin.team_entry_admin': '🔑 Admin — {name}',
   'admin.team_entry_manager': '👤 Manager — {name}',
+  'admin.team_entry_member': '👤 Member — {name}',
+  'admin.team_entry_client': '🤝 Client — {name}',
   'admin.tasks_title': '📋 <b>Pending approval: {count}</b>',
   'admin.tasks_empty': '✅ No tasks pending approval.',
   'admin.user_not_found': '❌ User not found.',
@@ -103,6 +106,19 @@ export const en: Record<string, string> = {
   'admin.user_deleted': '✅ User removed',
   'admin.sync_started': '🔄 Syncing roles from Worksection…',
   'admin.sync_done': '✅ Sync complete. {count} user(s) updated.',
+
+  // Navigation
+  'nav.btn_back': '← Back',
+  'nav.btn_menu': '🏠 Main menu',
+
+  // Menu card buttons
+  'menu.title': '📋 Menu',
+  'menu.btn_tasks': '📋 Tasks',
+  'menu.btn_team': '👥 Team',
+  'menu.btn_chats': '💬 Chats',
+  'menu.btn_pending': '⏳ Pending',
+  'menu.btn_sync': '🔄 Sync',
+  'menu.btn_setup': '⚙️ Setup',
 
   // Language switch
   'language.set': '✅ Language changed to <b>English</b>.',
@@ -126,7 +142,17 @@ export const en: Record<string, string> = {
   'setup.admin_only': '⛔ Setup commands are available to the administrator only.',
   'setup.mgrrole_choose': 'Select Worksection roles that get <b>Manager</b> access in the bot.\nTap to toggle (✅ = enabled):',
   'setup.mgrrole_no_roles': '⚠️ No WS roles in cache — sync Worksection users first.',
-  'setup.mgrrole_toggled': '{state} <b>{role}</b>',
+  'setup.mgrrole_btn_save': '💾 Save',
+  'setup.mgrrole_btn_cancel': '✖️ Cancel',
+  'setup.mgrrole_saved': '✅ Manager roles updated.',
+  'setup.mgrrole_cancelled': 'Cancelled.',
+
+  // Worksection submenu
+  'setup.ws_btn_domain': '🌐 Domain',
+  'setup.ws_btn_key': '🔑 API Key',
+  'setup.btn_cancel_input': '❌ Cancel',
+  'setup.ws_no_domain': '⚠️ Configure the Worksection domain first.',
+  'setup.ws_domain_saved': '✅ Domain saved: <b>{domain}</b>',
 
   // Worksection setup flow
   'setup.ws_ask_domain': 'Enter the Worksection domain:\n<i>e.g. myteam.worksection.com</i>',

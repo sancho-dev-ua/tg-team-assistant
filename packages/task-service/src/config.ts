@@ -17,4 +17,5 @@ export const config = {
   apiEnabled: process.env.API_ENABLED === 'true',
   apiSecret: process.env.API_SECRET ?? '',
   timezone: process.env.TZ ?? 'Europe/Kyiv',
+  logoUrl: process.env.BOT_LOGO_URL ?? '',
 } as const;

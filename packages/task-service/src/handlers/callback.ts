@@ -1,10 +1,12 @@
 import type { Update } from 'grammy/types';
 import { db } from '@tg-team-assistant/shared';
+import type { Lang } from '@tg-team-assistant/shared';
 import { config } from '../config';
 import { answerCallbackQuery, sendMessage } from '../telegram';
 import { handleApprovalCallback, handleVerificationCallback, getAdminLang, isApprover } from '../approval';
-import { handleUserCallback, handleToggleManagerRole } from './admin';
-import { handleSetupCallback } from './setup';
+import { handleUserCallback, handleTeam, handleTasks, handleChats, handlePending, handleSync } from './admin';
+import { handleSetupCallback, sendSetupMenu } from './setup';
+import { sendReplyKeyboard } from './message';
 import { t } from '../i18n';
 
 export async function handleCallback(update: Update): Promise<void> {
@@ -42,17 +44,6 @@ export async function handleCallback(update: Update): Promise<void> {
     return;
   }
 
-  // ── task:setup:togglemgrrole:{role} — admin only ─────────────────────────
-  if (cq.data.startsWith('task:setup:togglemgrrole:')) {
-    if (!isAdmin) {
-      await answerCallbackQuery(cq.id, t('callback.admin_only', lang));
-      return;
-    }
-    const wsRole = cq.data.split(':').slice(3).join(':');
-    await handleToggleManagerRole(wsRole, cq.id);
-    return;
-  }
-
   // ── task:approve / task:reject / task:edit / task:pickproject / task:setproject / task:card — admin or manager ────────────
   if (
     cq.data.startsWith('task:approve:') ||
@@ -67,6 +58,28 @@ export async function handleCallback(update: Update): Promise<void> {
       return;
     }
     await handleApprovalCallback(cq.id, cq.data, fromId);
+    return;
+  }
+
+  // ── menu:* — inline menu shortcuts (manager/admin) ───────────────────────
+  if (cq.data.startsWith('menu:')) {
+    if (!approver) {
+      await answerCallbackQuery(cq.id, t('callback.admin_only', lang));
+      return;
+    }
+    // Fire ack without awaiting — a timeout here must not block the command
+    answerCallbackQuery(cq.id).catch(() => undefined);
+    const userRow = await db.sharedUser.findUnique({ where: { telegramId: fromId }, select: { language: true, role: true } });
+    const userLang = (userRow?.language ?? 'uk') as Lang;
+    const userRole = userRow?.role ?? 'MANAGER';
+    const cmd = cq.data.slice(5); // strip 'menu:'
+    if (cmd === 'tasks')        { await handleTasks(fromId, userLang); }
+    else if (cmd === 'team')    { await handleTeam(fromId, userLang); }
+    else if (cmd === 'chats')   { await handleChats(fromId, userLang); }
+    else if (cmd === 'pending') { await handlePending(fromId, userLang); }
+    else if (cmd === 'sync')    { await handleSync(fromId, userLang); }
+    else if (cmd === 'setup' && isAdmin) { await sendSetupMenu(fromId, userLang); }
+    else if (cmd === 'menu' || cmd === 'home') { await sendReplyKeyboard(fromId, userRole, isAdmin, userLang); }
     return;
   }
 

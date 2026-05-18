@@ -74,3 +74,26 @@ export async function setMyCommands(
 ): Promise<void> {
   await call('setMyCommands', { commands, scope });
 }
+
+export function sendPhoto(
+  chatId: bigint | number,
+  photo: string,
+  extra: Record<string, unknown> = {},
+): Promise<{ message_id: number }> {
+  return call('sendPhoto', {
+    chat_id: Number(chatId),
+    photo,
+    parse_mode: 'HTML',
+    ...extra,
+  }) as Promise<{ message_id: number }>;
+}
+
+export function setChatMenuButton(
+  chatId?: number | bigint,
+  menuButton: Record<string, unknown> = { type: 'commands' },
+): Promise<unknown> {
+  return call('setChatMenuButton', {
+    ...(chatId !== undefined ? { chat_id: Number(chatId) } : {}),
+    menu_button: menuButton,
+  });
+}

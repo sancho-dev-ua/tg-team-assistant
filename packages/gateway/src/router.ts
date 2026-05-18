@@ -16,13 +16,9 @@ async function forward(path: string, update: unknown): Promise<void> {
 
 export const router = new Composer<Context>();
 
-// Route callback_query by data prefix
+// Route all callback queries to task-service
 router.on('callback_query', async (ctx) => {
-  const data = ctx.callbackQuery.data ?? '';
-  if (data.startsWith('task:')) {
-    await forward('/events/callback', ctx.update);
-  }
-  // future: notify:, etc.
+  await forward('/events/callback', ctx.update);
 });
 
 // Route all messages to task-service

@@ -3,7 +3,7 @@ import Fastify from 'fastify';
 import { eventsRoutes } from './routes/events';
 import { apiRoutes } from './routes/api';
 import { startScheduler } from './scheduler';
-import { getMe, setMyCommands } from './telegram';
+import { getMe, setMyCommands, setChatMenuButton } from './telegram';
 import { setBotInfo } from './handlers/message';
 import { config } from './config';
 import { getSettings } from './settings';
@@ -30,24 +30,39 @@ async function boot() {
   // Register bot command menu
   try {
     const publicCommands = [
-      { command: 'start', description: 'Welcome message' },
-      { command: 'help', description: 'Show help' },
+      { command: 'start', description: 'Welcome / Menu' },
+      { command: 'menu', description: 'Open menu' },
       { command: 'language', description: 'Switch language (uk / en)' },
     ];
-    const adminCommands = [
+    const managerCommands = [
       ...publicCommands,
-      { command: 'setup', description: 'Configure bot (WS, AI, schedule)' },
-      { command: 'team', description: 'Show admins and managers' },
-      { command: 'tasks', description: 'List pending approval tasks' },
-      { command: 'chats', description: 'List observed chats' },
-      { command: 'addmanager', description: 'Grant Manager role' },
-      { command: 'removemanager', description: 'Revoke Manager role' },
+      { command: 'tasks', description: 'Pending approval queue' },
+      { command: 'team', description: 'Admins and managers' },
+      { command: 'chats', description: 'Observed group chats' },
+      { command: 'pending', description: 'Unassigned users' },
+      { command: 'sync', description: 'Re-sync roles from Worksection' },
     ];
+    const adminCommands = [
+      ...managerCommands,
+      { command: 'setup', description: 'Configure bot (WS, AI, schedule)' },
+    ];
+
     await setMyCommands(publicCommands);
-    await setMyCommands(adminCommands, {
-      type: 'chat',
-      chat_id: Number(config.adminTelegramId),
+    await setMyCommands(adminCommands, { type: 'chat', chat_id: Number(config.adminTelegramId) });
+
+    // Register manager commands for all MANAGER-role users
+    const { db } = await import('@tg-team-assistant/shared');
+    const managers = await db.sharedUser.findMany({
+      where: { role: 'MANAGER' },
+      select: { telegramId: true },
     });
+    for (const m of managers) {
+      await setMyCommands(managerCommands, { type: 'chat', chat_id: Number(m.telegramId) }).catch(() => undefined);
+    }
+
+    // Enable the menu button (shows command list when tapped)
+    await setChatMenuButton(undefined, { type: 'commands' });
+
     app.log.info('Bot commands registered');
   } catch (err) {
     app.log.warn({ err }, 'Could not register bot commands');

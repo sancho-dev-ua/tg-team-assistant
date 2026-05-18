@@ -138,6 +138,77 @@ async function updateAllCards(taskId: number, text: string): Promise<void> {
   );
 }
 
+// ── Action helpers (usable without a callback query) ─────────────────────────
+
+export async function performApprove(
+  taskId: number,
+  fromId: bigint,
+  lang: Lang,
+): Promise<'ok' | 'no_project' | 'not_found' | 'already_processed' | 'ws_error'> {
+  const task = await db.taskApproval.findUnique({ where: { id: taskId } });
+  if (!task) return 'not_found';
+  if (task.status !== 'PENDING') return 'already_processed';
+  if (!task.wsProjectId) return 'no_project';
+  const reviewer = await db.sharedUser.findUnique({ where: { telegramId: fromId } });
+  try {
+    await createTask({
+      projectId: task.wsProjectId,
+      title: task.title,
+      description: task.description ?? undefined,
+      assigneeEmail: task.wsAssigneeEmail ?? undefined,
+      dateStart: task.dateStart ?? undefined,
+      dateEnd: task.dateEnd ?? undefined,
+      priority: task.priority ?? undefined,
+    });
+    await db.taskApproval.update({
+      where: { id: taskId },
+      data: { status: 'APPROVED', reviewedBy: reviewer?.id, reviewedAt: new Date() },
+    });
+    await updateAllCards(taskId, buildCardText(task, lang) + t('approval.approved_label', lang));
+    await notifyAuthor(task, 'approved', lang);
+    return 'ok';
+  } catch (err) {
+    console.error('[approval] performApprove failed:', err);
+    return 'ws_error';
+  }
+}
+
+export async function performReject(
+  taskId: number,
+  fromId: bigint,
+  lang: Lang,
+): Promise<'ok' | 'not_found' | 'already_processed'> {
+  const task = await db.taskApproval.findUnique({ where: { id: taskId } });
+  if (!task) return 'not_found';
+  if (task.status !== 'PENDING') return 'already_processed';
+  const reviewer = await db.sharedUser.findUnique({ where: { telegramId: fromId } });
+  await db.taskApproval.update({
+    where: { id: taskId },
+    data: { status: 'REJECTED', reviewedBy: reviewer?.id, reviewedAt: new Date() },
+  });
+  await updateAllCards(taskId, buildCardText(task, lang) + t('approval.rejected_label', lang));
+  await notifyAuthor(task, 'rejected', lang);
+  return 'ok';
+}
+
+export async function performPickProject(
+  taskId: number,
+  recipientId: bigint,
+  lang: Lang,
+): Promise<void> {
+  const projects = await db.taskWsProjectCache.findMany({
+    where: { status: 'active' },
+    orderBy: { name: 'asc' },
+  });
+  if (projects.length === 0) {
+    await sendMessage(recipientId, t('approval.no_projects', lang));
+    return;
+  }
+  await sendMessage(recipientId, t('approval.select_project', lang), {
+    reply_markup: buildProjectKeyboard(taskId, projects, lang),
+  });
+}
+
 // ── Verification card (author stage) ─────────────────────────────────────────
 
 export function buildVerificationText(task: TaskApproval, lang: Lang = 'uk'): string {

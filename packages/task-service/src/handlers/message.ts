@@ -2,10 +2,10 @@ import type { Update, Message } from 'grammy/types';
 import { db } from '@tg-team-assistant/shared';
 import type { Lang } from '@tg-team-assistant/shared';
 import { config } from '../config';
-import { sendMessage } from '../telegram';
+import { sendMessage, sendPhoto } from '../telegram';
 import { extractTask } from '../ai';
-import { sendVerificationCard, applyEdit, pendingEdits } from '../approval';
-import { sendSetupMenu, applySetupInput, pendingSetup } from './setup';
+import { sendVerificationCard, applyEdit, pendingEdits, buildCardText, performApprove, performReject, performPickProject } from '../approval';
+import { sendSetupMenu, sendWsSubmenu, sendAiSubmenu, sendManagerRolesMenu, handleSetupCallback, applySetupInput, pendingSetup, pendingManagerRoles } from './setup';
 import { handleTeam, handleTasks, handleChats, handlePending, handleSync } from './admin';
 import { computeRoleFromWs } from './admin';
 import { getSettings } from '../settings';
@@ -71,7 +71,107 @@ async function sendRoleNotification(chatId: number | bigint, role: string, lang:
     role === 'MANAGER' ? 'user.role_promoted_manager' :
     role === 'CLIENT_MEMBER' ? 'user.role_assigned_client' :
     'user.role_assigned_team';
-  await sendMessage(chatId, t(key, lang));
+  await sendMessage(chatId, t(key, lang)).catch(() => undefined);
+}
+
+// ── Reply keyboard button → action map (built at module load) ─────────────────
+
+const MENU_BTN_MAP: Record<string, string> = {};
+for (const lang of ['uk', 'en'] as const) {
+  MENU_BTN_MAP[t('menu.btn_tasks', lang)] = 'tasks';
+  MENU_BTN_MAP[t('menu.btn_team', lang)] = 'team';
+  MENU_BTN_MAP[t('menu.btn_chats', lang)] = 'chats';
+  MENU_BTN_MAP[t('menu.btn_pending', lang)] = 'pending';
+  MENU_BTN_MAP[t('menu.btn_sync', lang)] = 'sync';
+  MENU_BTN_MAP[t('menu.btn_setup', lang)] = 'setup';
+  MENU_BTN_MAP[t('nav.btn_menu', lang)] = 'home';
+  MENU_BTN_MAP[t('nav.btn_back', lang)] = 'setup';
+  MENU_BTN_MAP[t('approval.btn_approve', lang)] = 'task:approve';
+  MENU_BTN_MAP[t('approval.btn_edit', lang)] = 'task:edit';
+  MENU_BTN_MAP[t('approval.btn_reject', lang)] = 'task:reject';
+  MENU_BTN_MAP[t('approval.btn_select_project', lang)] = 'task:pickproject';
+  MENU_BTN_MAP[t('approval.btn_change_project', lang)] = 'task:pickproject';
+  MENU_BTN_MAP[t('setup.btn_ws', lang)] = 'setup:ws';
+  MENU_BTN_MAP[t('setup.btn_ai', lang)] = 'setup:ai';
+  MENU_BTN_MAP[t('setup.btn_scan', lang)] = 'setup:scan';
+  MENU_BTN_MAP[t('setup.btn_testws', lang)] = 'setup:testws';
+  MENU_BTN_MAP[t('setup.btn_manager_roles', lang)] = 'setup:mgrroles';
+  MENU_BTN_MAP[t('setup.mgrrole_btn_save', lang)] = 'setup:savemgrroles';
+  MENU_BTN_MAP[t('setup.mgrrole_btn_cancel', lang)] = 'setup:cancelmgrroles';
+  MENU_BTN_MAP[t('setup.ws_btn_domain', lang)] = 'setup:ws:domain';
+  MENU_BTN_MAP[t('setup.ws_btn_key', lang)] = 'setup:ws:key';
+  MENU_BTN_MAP[t('setup.ai_btn_anthropic', lang)] = 'setup:ai:anthropic';
+  MENU_BTN_MAP[t('setup.ai_btn_openai', lang)] = 'setup:ai:openai';
+}
+
+const taskViewContext = new Map<bigint, number>(); // userId → taskId
+
+function buildTaskActionsReplyKeyboard(
+  task: { id: number; wsProjectId: string | null },
+  lang: Lang,
+): Record<string, unknown> {
+  return {
+    keyboard: [
+      [
+        { text: t('approval.btn_approve', lang) },
+        { text: t('approval.btn_edit', lang) },
+        { text: t('approval.btn_reject', lang) },
+      ],
+      [
+        { text: t(task.wsProjectId ? 'approval.btn_change_project' : 'approval.btn_select_project', lang) },
+        { text: t('menu.btn_tasks', lang) },
+      ],
+    ],
+    resize_keyboard: true,
+  };
+}
+
+// ── Reply keyboard (persistent panel below text input) ────────────────────────
+
+export async function sendReplyKeyboard(
+  chatId: bigint | number,
+  role: string,
+  isAdmin: boolean,
+  lang: Lang,
+): Promise<void> {
+  if (!isManagerLevel(role, isAdmin)) return;
+
+  await sendMessage(chatId, t('menu.title', lang), {
+    reply_markup: {
+      keyboard: [
+        [
+          { text: t('menu.btn_tasks', lang) },
+          { text: t('menu.btn_team', lang) },
+          { text: t('menu.btn_chats', lang) },
+        ],
+        [
+          { text: t('menu.btn_pending', lang) },
+          { text: t('menu.btn_sync', lang) },
+          ...(isAdmin ? [{ text: t('menu.btn_setup', lang) }] : []),
+        ],
+      ],
+      resize_keyboard: true,
+      persistent: true,
+    },
+  });
+}
+
+// ── Welcome card (logo + help text, no keyboard) ──────────────────────────────
+
+export async function sendMenuCard(
+  chatId: bigint | number,
+  role: string,
+  isAdmin: boolean,
+  lang: Lang,
+): Promise<void> {
+  const mgr = isManagerLevel(role, isAdmin);
+  const caption = `${t(mgr ? 'start.welcome' : 'start.welcome_member', lang)}\n\n${t(mgr ? 'start.help' : 'start.help_member', lang)}`;
+
+  if (config.logoUrl) {
+    await sendPhoto(chatId, config.logoUrl, { caption });
+  } else {
+    await sendMessage(chatId, caption);
+  }
 }
 
 // ── Notify managers about an unassigned user ──────────────────────────────────
@@ -141,11 +241,8 @@ export async function handleMessage(update: Update): Promise<void> {
       return;
     }
 
-    const mgr = isManagerLevel(user.role, isAdmin);
-    await sendMessage(
-      msg.chat.id,
-      `${t(mgr ? 'start.welcome' : 'start.welcome_member', lang)}\n\n${t(mgr ? 'start.help' : 'start.help_member', lang)}`,
-    );
+    await sendMenuCard(msg.chat.id, user.role, isAdmin, lang);
+    await sendReplyKeyboard(msg.chat.id, user.role, isAdmin, lang);
     return;
   }
 
@@ -161,6 +258,24 @@ export async function handleMessage(update: Update): Promise<void> {
 
     const mgr = isManagerLevel(user.role, isAdmin);
     await sendMessage(msg.chat.id, t(mgr ? 'start.help' : 'start.help_member', lang));
+    return;
+  }
+
+  // ── /menu ─────────────────────────────────────────────────────────────────
+  if (text.startsWith('/menu')) {
+    const { user, roleJustAssigned } = await upsertUser(from);
+    const lang = user.language as Lang;
+
+    if (roleJustAssigned) {
+      await sendRoleNotification(msg.chat.id, user.role, lang);
+    }
+
+    if (user.role === 'UNASSIGNED') {
+      await sendMessage(msg.chat.id, t('start.welcome_pending', lang));
+      return;
+    }
+
+    await sendReplyKeyboard(msg.chat.id, user.role, isAdmin, lang);
     return;
   }
 
@@ -205,11 +320,12 @@ export async function handleMessage(update: Update): Promise<void> {
       return;
     }
 
-    if (text.startsWith('/team'))       { await handleTeam(msg); }
-    else if (text.startsWith('/tasks')) { await handleTasks(msg); }
-    else if (text.startsWith('/chats')) { await handleChats(msg); }
-    else if (text.startsWith('/pending')) { await handlePending(msg); }
-    else if (text.startsWith('/sync'))  { await handleSync(msg); }
+    const chatId = BigInt(msg.chat.id);
+    if (text.startsWith('/team'))         { await handleTeam(chatId, lang); }
+    else if (text.startsWith('/tasks'))   { await handleTasks(chatId, lang); }
+    else if (text.startsWith('/chats'))   { await handleChats(chatId, lang); }
+    else if (text.startsWith('/pending')) { await handlePending(chatId, lang); }
+    else if (text.startsWith('/sync'))    { await handleSync(chatId, lang); }
     return;
   }
 
@@ -223,6 +339,108 @@ export async function handleMessage(update: Update): Promise<void> {
   if (isAdmin && isPrivate && pendingEdits.has(Number(config.adminTelegramId))) {
     const handled = await applyEdit(config.adminTelegramId, text);
     if (handled) return;
+  }
+
+  // ── Reply keyboard menu button ────────────────────────────────────────────
+  if (isPrivate) {
+    // Role-toggle button (✅/☐ prefix) when manager-roles keyboard is active
+    if (isAdmin && pendingManagerRoles.has(Number(config.adminTelegramId))) {
+      if (text.startsWith('✅ ') || text.startsWith('☐ ')) {
+        const roleName = text.slice(2);
+        const selected = pendingManagerRoles.get(Number(config.adminTelegramId))!;
+        if (selected.has(roleName)) selected.delete(roleName);
+        else selected.add(roleName);
+        const { user } = await upsertUser(from);
+        await sendManagerRolesMenu(BigInt(msg.chat.id), user.language as Lang);
+        return;
+      }
+    }
+
+    const menuAction = MENU_BTN_MAP[text];
+    if (menuAction) {
+      const { user } = await upsertUser(from);
+      const lang = user.language as Lang;
+      if (isManagerLevel(user.role, isAdmin)) {
+        const chatId = BigInt(msg.chat.id);
+        if (menuAction === 'tasks')        { await handleTasks(chatId, lang); }
+        else if (menuAction === 'team')    { await handleTeam(chatId, lang); }
+        else if (menuAction === 'chats')   { await handleChats(chatId, lang); }
+        else if (menuAction === 'pending') { await handlePending(chatId, lang); }
+        else if (menuAction === 'sync')    { await handleSync(chatId, lang); await sendReplyKeyboard(chatId, user.role, isAdmin, lang); }
+        else if (menuAction === 'setup' && isAdmin)             { await sendSetupMenu(chatId, lang); }
+        else if (menuAction === 'setup:ws' && isAdmin)          { await sendWsSubmenu(chatId, lang); }
+        else if (menuAction === 'setup:ws:domain' && isAdmin)   { await handleSetupCallback(undefined, 'task:setup:ws:domain'); }
+        else if (menuAction === 'setup:ws:key' && isAdmin)      { await handleSetupCallback(undefined, 'task:setup:ws:key'); }
+        else if (menuAction === 'setup:ai' && isAdmin)          { await sendAiSubmenu(chatId, lang); }
+        else if (menuAction === 'setup:ai:anthropic' && isAdmin){ await handleSetupCallback(undefined, 'task:setup:ai:anthropic'); }
+        else if (menuAction === 'setup:ai:openai' && isAdmin)   { await handleSetupCallback(undefined, 'task:setup:ai:openai'); }
+        else if (menuAction === 'setup:scan' && isAdmin)        { await handleSetupCallback(undefined, 'task:setup:scan'); }
+        else if (menuAction === 'setup:testws' && isAdmin)      { await handleSetupCallback(undefined, 'task:setup:testws'); }
+        else if (menuAction === 'setup:mgrroles' && isAdmin)    { await handleSetupCallback(undefined, 'task:setup:mgrroles'); }
+        else if (menuAction === 'setup:savemgrroles' && isAdmin)   { await handleSetupCallback(undefined, 'task:setup:savemgrroles'); }
+        else if (menuAction === 'setup:cancelmgrroles' && isAdmin) { await handleSetupCallback(undefined, 'task:setup:cancelmgrroles'); }
+        else if (menuAction === 'home')    { taskViewContext.delete(fromId); await sendReplyKeyboard(chatId, user.role, isAdmin, lang); }
+        else if (menuAction === 'task:approve') {
+          const taskId = taskViewContext.get(fromId);
+          if (taskId) {
+            const status = await performApprove(taskId, fromId, lang);
+            if (status === 'no_project') {
+              await sendMessage(chatId, t('approval.no_project', lang));
+            } else {
+              taskViewContext.delete(fromId);
+              await handleTasks(chatId, lang);
+            }
+          }
+        }
+        else if (menuAction === 'task:reject') {
+          const taskId = taskViewContext.get(fromId);
+          if (taskId) {
+            await performReject(taskId, fromId, lang);
+            taskViewContext.delete(fromId);
+            await handleTasks(chatId, lang);
+          }
+        }
+        else if (menuAction === 'task:edit' && isAdmin) {
+          const taskId = taskViewContext.get(fromId);
+          if (taskId) {
+            pendingEdits.set(Number(config.adminTelegramId), taskId);
+            await sendMessage(chatId, t('approval.edit_prompt', lang, { id: taskId }), {
+              reply_markup: { force_reply: true, selective: true },
+            });
+          }
+        }
+        else if (menuAction === 'task:pickproject') {
+          const taskId = taskViewContext.get(fromId);
+          if (taskId) { await performPickProject(taskId, fromId, lang); }
+        }
+      }
+      return;
+    }
+
+    // ── Task keyboard button: "#id title" ──────────────────────────────────
+    const taskBtnMatch = text.match(/^#(\d+)\s/);
+    if (taskBtnMatch) {
+      const taskId = Number(taskBtnMatch[1]);
+      const { user } = await upsertUser(from);
+      const lang = user.language as Lang;
+      if (isManagerLevel(user.role, isAdmin)) {
+        const task = await db.taskApproval.findUnique({ where: { id: taskId } });
+        if (task) {
+          const result = await sendMessage(BigInt(msg.chat.id), buildCardText(task, lang), {
+            reply_markup: buildTaskActionsReplyKeyboard(task, lang),
+          });
+          taskViewContext.set(fromId, taskId);
+          await db.taskApprovalNotification.upsert({
+            where: { approvalId_recipientTelegramId: { approvalId: taskId, recipientTelegramId: fromId } },
+            update: { messageId: result.message_id },
+            create: { approvalId: taskId, recipientTelegramId: fromId, messageId: result.message_id },
+          });
+        } else {
+          await sendMessage(BigInt(msg.chat.id), t('approval.not_found', lang));
+        }
+      }
+      return;
+    }
   }
 
   if (!isPrivate) {

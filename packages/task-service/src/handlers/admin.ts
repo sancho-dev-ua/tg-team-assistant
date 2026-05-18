@@ -1,78 +1,76 @@
-import type { Message } from 'grammy/types';
 import { db } from '@tg-team-assistant/shared';
 import type { Lang } from '@tg-team-assistant/shared';
 import { sendMessage, answerCallbackQuery } from '../telegram';
-import { buildCardText, buildKeyboard, getAdminLang } from '../approval';
-import { getSettings, updateSettings } from '../settings';
+import { backReplyKeyboard } from './nav';
+import { getAdminLang } from '../approval';
+import { getSettings } from '../settings';
 import { t } from '../i18n';
 
 // ── /team ─────────────────────────────────────────────────────────────────────
 
-export async function handleTeam(msg: Message): Promise<void> {
-  const lang = await getAdminLang();
-
+export async function handleTeam(chatId: bigint | number, lang: Lang): Promise<void> {
   const members = await db.sharedUser.findMany({
-    where: { role: { in: ['ADMIN', 'MANAGER'] } },
+    where: { role: { not: 'UNASSIGNED' } },
     orderBy: [{ role: 'asc' }, { firstName: 'asc' }],
   });
 
   if (members.length === 0) {
-    await sendMessage(msg.chat.id, t('admin.team_empty', lang));
+    await sendMessage(chatId, t('admin.team_empty', lang));
     return;
   }
+
+  const roleKey: Record<string, string> = {
+    ADMIN: 'admin.team_entry_admin',
+    MANAGER: 'admin.team_entry_manager',
+    TEAM_MEMBER: 'admin.team_entry_member',
+    CLIENT_MEMBER: 'admin.team_entry_client',
+  };
 
   const lines = members.map((m) => {
     const nameDisplay = [m.firstName, m.username ? `@${m.username}` : null]
       .filter(Boolean)
       .join(' ');
-    const key = m.role === 'ADMIN' ? 'admin.team_entry_admin' : 'admin.team_entry_manager';
+    const key = roleKey[m.role] ?? 'admin.team_entry_member';
     return t(key, lang, { name: nameDisplay });
   });
 
-  await sendMessage(msg.chat.id, t('admin.team_title', lang, { members: lines.join('\n') }));
+  await sendMessage(chatId, t('admin.team_title', lang, { members: lines.join('\n') }), {
+    reply_markup: backReplyKeyboard(lang),
+  });
 }
 
 // ── /tasks ────────────────────────────────────────────────────────────────────
 
-export async function handleTasks(msg: Message): Promise<void> {
-  const lang = await getAdminLang();
-
-  const arg = msg.text?.split(/\s+/)[1];
-  const limit = Math.min(Math.max(Number(arg) || 5, 1), 20);
-
+export async function handleTasks(chatId: bigint | number, lang: Lang): Promise<void> {
   const tasks = await db.taskApproval.findMany({
     where: { status: 'PENDING' },
     orderBy: { createdAt: 'asc' },
-    take: limit,
+    take: 5,
   });
+  const total = await db.taskApproval.count({ where: { status: 'PENDING' } });
 
-  if (tasks.length === 0) {
-    await sendMessage(msg.chat.id, t('admin.tasks_empty', lang));
+  if (total === 0) {
+    await sendMessage(chatId, t('admin.tasks_empty', lang));
     return;
   }
 
-  const total = await db.taskApproval.count({ where: { status: 'PENDING' } });
-  await sendMessage(msg.chat.id, t('admin.tasks_title', lang, { count: total }));
-
-  for (const task of tasks) {
-    await sendMessage(msg.chat.id, buildCardText(task, lang), {
-      reply_markup: buildKeyboard(task.id, lang),
-    });
-  }
+  const rows: { text: string }[][] = tasks.map(task => [{ text: `#${task.id} ${task.title.slice(0, 40)}` }]);
+  rows.push([{ text: t('nav.btn_menu', lang) }]);
+  await sendMessage(chatId, t('admin.tasks_title', lang, { count: total }), {
+    reply_markup: { keyboard: rows, resize_keyboard: true },
+  });
 }
 
 // ── /chats ────────────────────────────────────────────────────────────────────
 
-export async function handleChats(msg: Message): Promise<void> {
-  const lang = await getAdminLang();
-
+export async function handleChats(chatId: bigint | number, lang: Lang): Promise<void> {
   const chats = await db.sharedChat.findMany({
     where: { isObserved: true },
     orderBy: { addedAt: 'asc' },
   });
 
   if (chats.length === 0) {
-    await sendMessage(msg.chat.id, t('admin.chats_empty', lang));
+    await sendMessage(chatId, t('admin.chats_empty', lang));
     return;
   }
 
@@ -84,31 +82,31 @@ export async function handleChats(msg: Message): Promise<void> {
     return t('admin.chat_entry', lang, { title, ws });
   });
 
-  await sendMessage(msg.chat.id, t('admin.chats_title', lang, { list: lines.join('\n') }));
+  await sendMessage(chatId, t('admin.chats_title', lang, { list: lines.join('\n') }), {
+    reply_markup: backReplyKeyboard(lang),
+  });
 }
 
 // ── /pending — list UNASSIGNED users ─────────────────────────────────────────
 
-export async function handlePending(msg: Message): Promise<void> {
-  const lang = await getAdminLang();
-
+export async function handlePending(chatId: bigint | number, lang: Lang): Promise<void> {
   const users = await db.sharedUser.findMany({
     where: { role: 'UNASSIGNED' },
     orderBy: { id: 'asc' },
   });
 
   if (users.length === 0) {
-    await sendMessage(msg.chat.id, t('admin.pending_empty', lang));
+    await sendMessage(chatId, t('admin.pending_empty', lang));
     return;
   }
 
-  await sendMessage(msg.chat.id, t('admin.pending_title', lang, { count: users.length }));
+  await sendMessage(chatId, t('admin.pending_title', lang, { count: users.length }), { reply_markup: backReplyKeyboard(lang) });
 
   for (const user of users) {
     const name = [user.firstName, user.username ? `@${user.username}` : null]
       .filter(Boolean)
       .join(' ') || String(user.telegramId);
-    await sendMessage(msg.chat.id, name, {
+    await sendMessage(chatId, name, {
       reply_markup: {
         inline_keyboard: [[
           { text: t('admin.btn_recheck', lang), callback_data: `user:recheck:${user.id}` },
@@ -121,12 +119,10 @@ export async function handlePending(msg: Message): Promise<void> {
 
 // ── /sync — re-evaluate all user roles from WS cache ─────────────────────────
 
-export async function handleSync(msg: Message): Promise<void> {
-  const lang = await getAdminLang();
-  await sendMessage(msg.chat.id, t('admin.sync_started', lang));
-
+export async function handleSync(chatId: bigint | number, lang: Lang): Promise<void> {
+  await sendMessage(chatId, t('admin.sync_started', lang));
   const { updated } = await syncAllRoles();
-  await sendMessage(msg.chat.id, t('admin.sync_done', lang, { count: updated }));
+  await sendMessage(chatId, t('admin.sync_done', lang, { count: updated }));
 }
 
 // ── Role sync engine (shared with user:recheck callback) ─────────────────────
@@ -225,22 +221,3 @@ export async function resolveUser(arg: string) {
   return null;
 }
 
-// ── Setup: manager role toggle ────────────────────────────────────────────────
-
-export async function handleToggleManagerRole(wsRole: string, callbackQueryId: string): Promise<void> {
-  const lang = await getAdminLang();
-  const settings = await getSettings();
-  const roles = new Set(settings.wsManagerRoles);
-
-  if (roles.has(wsRole)) {
-    roles.delete(wsRole);
-  } else {
-    roles.add(wsRole);
-  }
-
-  await updateSettings({ wsManagerRoles: [...roles] });
-  await answerCallbackQuery(
-    callbackQueryId,
-    t('setup.mgrrole_toggled', lang, { role: wsRole, state: roles.has(wsRole) ? '✅' : '☐' }),
-  );
-}
