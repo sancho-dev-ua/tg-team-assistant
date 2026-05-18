@@ -82,11 +82,11 @@ describe('buildCardText()', () => {
 });
 
 describe('buildKeyboard()', () => {
-  it('returns two rows: action row and project row', () => {
+  it('returns two rows: action row and picker row', () => {
     const kb = buildKeyboard(7, 'en');
     expect(kb.inline_keyboard).toHaveLength(2);
     expect(kb.inline_keyboard[0]).toHaveLength(3);
-    expect(kb.inline_keyboard[1]).toHaveLength(1);
+    expect(kb.inline_keyboard[1]).toHaveLength(2);
   });
 
   it('callback_data contains the task id', () => {
@@ -106,5 +106,16 @@ describe('buildKeyboard()', () => {
   it('shows change project button when project is set', () => {
     const kb = buildKeyboard(1, 'en', true);
     expect(kb.inline_keyboard[1][0].text).toContain('Change');
+  });
+
+  it('shows select assignee button when no assignee set', () => {
+    const kb = buildKeyboard(1, 'en', false, false);
+    expect(kb.inline_keyboard[1][1].callback_data).toBe('task:pickassignee:1');
+    expect(kb.inline_keyboard[1][1].text).toContain('Select');
+  });
+
+  it('shows change assignee button when assignee is set', () => {
+    const kb = buildKeyboard(1, 'en', false, true);
+    expect(kb.inline_keyboard[1][1].text).toContain('Change');
   });
 });

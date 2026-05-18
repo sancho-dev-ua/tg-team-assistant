@@ -42,8 +42,14 @@ export const en: Record<string, string> = {
   'approval.btn_reject': '❌ Reject',
   'approval.btn_select_project': '📂 Select project',
   'approval.btn_change_project': '📂 Change project',
+  'approval.btn_select_assignee': '👤 Select assignee',
+  'approval.btn_change_assignee': '👤 Change assignee',
+  'approval.btn_no_assignee': '🚫 No assignee',
   'approval.btn_back': '← Back',
   'approval.select_project': 'Select a project:',
+  'approval.select_assignee': 'Select an assignee:',
+  'approval.assignee_set': '✅ Assignee set',
+  'approval.no_assignees': '⚠️ No users in cache — sync Worksection first',
 
   // Approval callback toasts
   'approval.not_found': 'Task not found',

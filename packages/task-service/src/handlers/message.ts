@@ -4,7 +4,7 @@ import type { Lang } from '@tg-team-assistant/shared';
 import { config } from '../config';
 import { sendMessage, sendPhoto } from '../telegram';
 import { extractTask } from '../ai';
-import { sendVerificationCard, applyEdit, pendingEdits, buildCardText, performApprove, performReject, performPickProject } from '../approval';
+import { sendVerificationCard, applyEdit, pendingEdits, buildCardText, performApprove, performReject, performPickProject, performPickAssignee } from '../approval';
 import { sendSetupMenu, sendWsSubmenu, sendAiSubmenu, sendManagerRolesMenu, handleSetupCallback, applySetupInput, pendingSetup, pendingManagerRoles } from './setup';
 import { handleTeam, handleTasks, handleChats, handlePending, handleSync } from './admin';
 import { computeRoleFromWs } from './admin';
@@ -91,6 +91,8 @@ for (const lang of ['uk', 'en'] as const) {
   MENU_BTN_MAP[t('approval.btn_reject', lang)] = 'task:reject';
   MENU_BTN_MAP[t('approval.btn_select_project', lang)] = 'task:pickproject';
   MENU_BTN_MAP[t('approval.btn_change_project', lang)] = 'task:pickproject';
+  MENU_BTN_MAP[t('approval.btn_select_assignee', lang)] = 'task:pickassignee';
+  MENU_BTN_MAP[t('approval.btn_change_assignee', lang)] = 'task:pickassignee';
   MENU_BTN_MAP[t('setup.btn_ws', lang)] = 'setup:ws';
   MENU_BTN_MAP[t('setup.btn_ai', lang)] = 'setup:ai';
   MENU_BTN_MAP[t('setup.btn_scan', lang)] = 'setup:scan';
@@ -107,7 +109,7 @@ for (const lang of ['uk', 'en'] as const) {
 const taskViewContext = new Map<bigint, number>(); // userId → taskId
 
 function buildTaskActionsReplyKeyboard(
-  task: { id: number; wsProjectId: string | null },
+  task: { id: number; wsProjectId: string | null; wsAssigneeEmail: string | null },
   lang: Lang,
 ): Record<string, unknown> {
   return {
@@ -119,6 +121,9 @@ function buildTaskActionsReplyKeyboard(
       ],
       [
         { text: t(task.wsProjectId ? 'approval.btn_change_project' : 'approval.btn_select_project', lang) },
+        { text: t(task.wsAssigneeEmail ? 'approval.btn_change_assignee' : 'approval.btn_select_assignee', lang) },
+      ],
+      [
         { text: t('menu.btn_tasks', lang) },
       ],
     ],
@@ -412,6 +417,10 @@ export async function handleMessage(update: Update): Promise<void> {
         else if (menuAction === 'task:pickproject') {
           const taskId = taskViewContext.get(fromId);
           if (taskId) { await performPickProject(taskId, fromId, lang); }
+        }
+        else if (menuAction === 'task:pickassignee') {
+          const taskId = taskViewContext.get(fromId);
+          if (taskId) { await performPickAssignee(taskId, fromId, lang); }
         }
       }
       return;

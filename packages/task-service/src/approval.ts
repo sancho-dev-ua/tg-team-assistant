@@ -53,7 +53,7 @@ export function buildCardText(task: TaskApproval, lang: Lang = 'uk'): string {
   return lines.join('\n');
 }
 
-export function buildKeyboard(taskId: number, lang: Lang = 'uk', hasProject = false) {
+export function buildKeyboard(taskId: number, lang: Lang = 'uk', hasProject = false, hasAssignee = false) {
   return {
     inline_keyboard: [
       [
@@ -65,6 +65,10 @@ export function buildKeyboard(taskId: number, lang: Lang = 'uk', hasProject = fa
         {
           text: t(hasProject ? 'approval.btn_change_project' : 'approval.btn_select_project', lang),
           callback_data: `task:pickproject:${taskId}`,
+        },
+        {
+          text: t(hasAssignee ? 'approval.btn_change_assignee' : 'approval.btn_select_assignee', lang),
+          callback_data: `task:pickassignee:${taskId}`,
         },
       ],
     ],
@@ -83,12 +87,28 @@ export function buildProjectKeyboard(
   return { inline_keyboard: rows };
 }
 
+export function buildAssigneeKeyboard(
+  taskId: number,
+  users: { email: string; name: string }[],
+  lang: Lang = 'uk',
+) {
+  const rows: { text: string; callback_data: string }[][] = [
+    [{ text: t('approval.btn_no_assignee', lang), callback_data: `task:setassignee:${taskId}:-` }],
+  ];
+  for (const u of users) {
+    const cb = `task:setassignee:${taskId}:${u.email}`;
+    if (cb.length <= 64) rows.push([{ text: u.name, callback_data: cb }]);
+  }
+  rows.push([{ text: t('approval.btn_back', lang), callback_data: `task:card:${taskId}` }]);
+  return { inline_keyboard: rows };
+}
+
 // ── Send card to all approvers ────────────────────────────────────────────────
 
 export async function sendApprovalCard(task: TaskApproval): Promise<void> {
   const lang = await getAdminLang();
   const text = buildCardText(task, lang);
-  const keyboard = buildKeyboard(task.id, lang, !!task.wsProjectId);
+  const keyboard = buildKeyboard(task.id, lang, !!task.wsProjectId, !!task.wsAssigneeEmail);
   const recipientIds = await getApproverIds();
 
   for (const recipientId of recipientIds) {
@@ -206,6 +226,24 @@ export async function performPickProject(
   }
   await sendMessage(recipientId, t('approval.select_project', lang), {
     reply_markup: buildProjectKeyboard(taskId, projects, lang),
+  });
+}
+
+export async function performPickAssignee(
+  taskId: number,
+  recipientId: bigint,
+  lang: Lang,
+): Promise<void> {
+  const users = await db.taskWsUserCache.findMany({
+    where: { isClient: false },
+    orderBy: { name: 'asc' },
+  });
+  if (users.length === 0) {
+    await sendMessage(recipientId, t('approval.no_assignees', lang));
+    return;
+  }
+  await sendMessage(recipientId, t('approval.select_assignee', lang), {
+    reply_markup: buildAssigneeKeyboard(taskId, users, lang),
   });
 }
 
@@ -423,11 +461,50 @@ export async function handleApprovalCallback(
     await Promise.allSettled(
       (await db.taskApprovalNotification.findMany({ where: { approvalId: taskId } })).map((n) =>
         editMessageText(n.recipientTelegramId, n.messageId, buildCardText(updated, lang), {
-          reply_markup: buildKeyboard(updated.id, lang, true),
+          reply_markup: buildKeyboard(updated.id, lang, true, !!updated.wsAssigneeEmail),
         }),
       ),
     );
     await answerCallbackQuery(callbackQueryId, t('approval.project_set', lang));
+  } else if (action === 'pickassignee') {
+    const users = await db.taskWsUserCache.findMany({
+      where: { isClient: false },
+      orderBy: { name: 'asc' },
+    });
+    if (users.length === 0) {
+      await answerCallbackQuery(callbackQueryId, t('approval.no_assignees', lang));
+      return;
+    }
+    const notification = await db.taskApprovalNotification.findUnique({
+      where: { approvalId_recipientTelegramId: { approvalId: taskId, recipientTelegramId: fromId } },
+    });
+    if (notification) {
+      await editMessageReplyMarkup(fromId, notification.messageId, buildAssigneeKeyboard(taskId, users, lang));
+    }
+    await answerCallbackQuery(callbackQueryId);
+  } else if (action === 'setassignee') {
+    const emailOrNone = parts.slice(3).join(':');
+    let assigneeEmail: string | null = null;
+    let assigneeName: string | null = null;
+    if (emailOrNone && emailOrNone !== '-') {
+      const wsUser = await db.taskWsUserCache.findUnique({ where: { email: emailOrNone } });
+      if (wsUser) {
+        assigneeEmail = wsUser.email;
+        assigneeName = wsUser.name;
+      }
+    }
+    const updated = await db.taskApproval.update({
+      where: { id: taskId },
+      data: { wsAssigneeEmail: assigneeEmail, wsAssigneeName: assigneeName },
+    });
+    await Promise.allSettled(
+      (await db.taskApprovalNotification.findMany({ where: { approvalId: taskId } })).map((n) =>
+        editMessageText(n.recipientTelegramId, n.messageId, buildCardText(updated, lang), {
+          reply_markup: buildKeyboard(updated.id, lang, !!updated.wsProjectId, !!updated.wsAssigneeEmail),
+        }),
+      ),
+    );
+    await answerCallbackQuery(callbackQueryId, t('approval.assignee_set', lang));
   } else if (action === 'card') {
     const notification = await db.taskApprovalNotification.findUnique({
       where: { approvalId_recipientTelegramId: { approvalId: taskId, recipientTelegramId: fromId } },
@@ -436,7 +513,7 @@ export async function handleApprovalCallback(
       await editMessageReplyMarkup(
         fromId,
         notification.messageId,
-        buildKeyboard(taskId, lang, !!task.wsProjectId),
+        buildKeyboard(taskId, lang, !!task.wsProjectId, !!task.wsAssigneeEmail),
       );
     }
     await answerCallbackQuery(callbackQueryId);
@@ -469,7 +546,7 @@ export async function applyEdit(adminChatId: bigint, text: string): Promise<bool
   await Promise.allSettled(
     (await db.taskApprovalNotification.findMany({ where: { approvalId: taskId } })).map((n) =>
       editMessageText(n.recipientTelegramId, n.messageId, buildCardText(updated, lang), {
-        reply_markup: buildKeyboard(updated.id, lang, !!updated.wsProjectId),
+        reply_markup: buildKeyboard(updated.id, lang, !!updated.wsProjectId, !!updated.wsAssigneeEmail),
       }),
     ),
   );

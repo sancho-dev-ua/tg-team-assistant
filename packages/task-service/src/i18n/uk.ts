@@ -42,8 +42,14 @@ export const uk: Record<string, string> = {
   'approval.btn_reject': '❌ Відхилити',
   'approval.btn_select_project': '📂 Вибрати проєкт',
   'approval.btn_change_project': '📂 Змінити проєкт',
+  'approval.btn_select_assignee': '👤 Вибрати виконавця',
+  'approval.btn_change_assignee': '👤 Змінити виконавця',
+  'approval.btn_no_assignee': '🚫 Без виконавця',
   'approval.btn_back': '← Назад',
   'approval.select_project': 'Оберіть проєкт:',
+  'approval.select_assignee': 'Оберіть виконавця:',
+  'approval.assignee_set': '✅ Виконавця встановлено',
+  'approval.no_assignees': '⚠️ Список користувачів порожній — синхронізуйте Worksection',
 
   // Approval callback toasts
   'approval.not_found': 'Завдання не знайдено',
