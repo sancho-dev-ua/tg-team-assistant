@@ -2,9 +2,9 @@ import type { Update, Message } from 'grammy/types';
 import { db } from '@tg-team-assistant/shared';
 import type { Lang } from '@tg-team-assistant/shared';
 import { config } from '../config';
-import { sendMessage, sendPhoto } from '../telegram';
+import { sendMessage, sendPhoto, editMessageText } from '../telegram';
 import { extractTask } from '../ai';
-import { sendVerificationCard, buildCardText, performApprove, performReject, performPickProject, performPickAssignee, pendingFieldEdits, buildEditSubmenuKeyboard, applyFieldEdit, taskViewContext, buildTaskActionsReplyKeyboard, pendingProjectPick, pendingAssigneePick, performSetProject, performSetAssignee } from '../approval';
+import { sendVerificationCard, buildCardText, buildVerificationText, buildVerificationKeyboard, performApprove, performReject, performPickProject, performPickAssignee, pendingFieldEdits, buildEditSubmenuKeyboard, applyFieldEdit, taskViewContext, buildTaskActionsReplyKeyboard, pendingProjectPick, pendingAssigneePick, performSetProject, performSetAssignee } from '../approval';
 import { sendSetupMenu, sendWsSubmenu, sendAiSubmenu, sendManagerRolesMenu, handleSetupCallback, applySetupInput, pendingSetup, pendingManagerRoles } from './setup';
 import { handleTeam, handleTasks, handleChats, handlePending, handleSync } from './admin';
 import { computeRoleFromWs } from './admin';
@@ -460,15 +460,29 @@ export async function handleMessage(update: Update): Promise<void> {
         pendingFieldEdits.delete(fromId);
         const task = await db.taskApproval.findUnique({ where: { id: taskId } });
         if (task) {
-          const result = await sendMessage(chatId, buildCardText(task, lang), {
-            reply_markup: buildTaskActionsReplyKeyboard(task, lang),
-          });
-          taskViewContext.set(fromId, taskId);
-          await db.taskApprovalNotification.upsert({
-            where: { approvalId_recipientTelegramId: { approvalId: taskId, recipientTelegramId: fromId } },
-            update: { messageId: result.message_id },
-            create: { approvalId: taskId, recipientTelegramId: fromId, messageId: result.message_id },
-          });
+          if (task.status === 'DRAFT') {
+            if (task.sourceChatId && task.verificationMsgId) {
+              await editMessageText(
+                task.sourceChatId,
+                task.verificationMsgId,
+                buildVerificationText(task, lang),
+                { reply_markup: buildVerificationKeyboard(task.id, lang) },
+              ).catch(() => undefined);
+            }
+            await sendMessage(chatId, buildVerificationText(task, lang), {
+              reply_markup: { remove_keyboard: true },
+            }).catch(() => undefined);
+          } else {
+            const result = await sendMessage(chatId, buildCardText(task, lang), {
+              reply_markup: buildTaskActionsReplyKeyboard(task, lang),
+            });
+            taskViewContext.set(fromId, taskId);
+            await db.taskApprovalNotification.upsert({
+              where: { approvalId_recipientTelegramId: { approvalId: taskId, recipientTelegramId: fromId } },
+              update: { messageId: result.message_id },
+              create: { approvalId: taskId, recipientTelegramId: fromId, messageId: result.message_id },
+            });
+          }
         }
       }
       return;
@@ -519,15 +533,29 @@ export async function handleMessage(update: Update): Promise<void> {
         pendingFieldEdits.delete(fromId);
         const task = await db.taskApproval.findUnique({ where: { id: taskId } });
         if (task) {
-          const result = await sendMessage(chatId, buildCardText(task, lang), {
-            reply_markup: buildTaskActionsReplyKeyboard(task, lang),
-          });
-          taskViewContext.set(fromId, taskId);
-          await db.taskApprovalNotification.upsert({
-            where: { approvalId_recipientTelegramId: { approvalId: taskId, recipientTelegramId: fromId } },
-            update: { messageId: result.message_id },
-            create: { approvalId: taskId, recipientTelegramId: fromId, messageId: result.message_id },
-          });
+          if (task.status === 'DRAFT') {
+            if (task.sourceChatId && task.verificationMsgId) {
+              await editMessageText(
+                task.sourceChatId,
+                task.verificationMsgId,
+                buildVerificationText(task, lang),
+                { reply_markup: buildVerificationKeyboard(task.id, lang) },
+              ).catch(() => undefined);
+            }
+            await sendMessage(chatId, t('approval.field_saved', lang), {
+              reply_markup: { remove_keyboard: true },
+            }).catch(() => undefined);
+          } else {
+            const result = await sendMessage(chatId, buildCardText(task, lang), {
+              reply_markup: buildTaskActionsReplyKeyboard(task, lang),
+            });
+            taskViewContext.set(fromId, taskId);
+            await db.taskApprovalNotification.upsert({
+              where: { approvalId_recipientTelegramId: { approvalId: taskId, recipientTelegramId: fromId } },
+              update: { messageId: result.message_id },
+              create: { approvalId: taskId, recipientTelegramId: fromId, messageId: result.message_id },
+            });
+          }
         }
       } else if (fieldState.field === 'dateEnd') {
         await sendMessage(chatId, t('approval.edit_invalid_date', lang));

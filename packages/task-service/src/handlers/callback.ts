@@ -29,7 +29,7 @@ export async function handleCallback(update: Update): Promise<void> {
   }
 
   // ── task:submit / task:cancel — author verification (any registered user) ────
-  if (cq.data.startsWith('task:submit:') || cq.data.startsWith('task:cancel:')) {
+  if (cq.data.startsWith('task:submit:') || cq.data.startsWith('task:cancel:') || cq.data.startsWith('task:vedit:')) {
     await handleVerificationCallback(cq.id, cq.data, fromId);
     return;
   }
@@ -44,6 +44,23 @@ export async function handleCallback(update: Update): Promise<void> {
     return;
   }
 
+  // ── task:editcancel / task:editclear — approver or DRAFT task author ─────────
+  if (cq.data.startsWith('task:editcancel:') || cq.data.startsWith('task:editclear:')) {
+    if (!approver) {
+      const taskId = Number(cq.data.split(':')[2]);
+      const draftTask = await db.taskApproval.findUnique({
+        where: { id: taskId },
+        select: { status: true, authorTelegramId: true },
+      });
+      if (!draftTask || draftTask.status !== 'DRAFT' || draftTask.authorTelegramId !== fromId) {
+        await answerCallbackQuery(cq.id, t('callback.admin_only', lang));
+        return;
+      }
+    }
+    await handleApprovalCallback(cq.id, cq.data, fromId);
+    return;
+  }
+
   // ── task:approve / task:reject / task:edit / task:pickproject / task:setproject / task:pickassignee / task:setassignee / task:card — admin or manager ────────────
   if (
     cq.data.startsWith('task:approve:') ||
@@ -53,8 +70,6 @@ export async function handleCallback(update: Update): Promise<void> {
     cq.data.startsWith('task:setproject:') ||
     cq.data.startsWith('task:pickassignee:') ||
     cq.data.startsWith('task:setassignee:') ||
-    cq.data.startsWith('task:editcancel:') ||
-    cq.data.startsWith('task:editclear:') ||
     cq.data.startsWith('task:card:')
   ) {
     if (!approver) {

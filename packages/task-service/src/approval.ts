@@ -335,6 +335,7 @@ export function buildVerificationKeyboard(taskId: number, lang: Lang = 'uk') {
   return {
     inline_keyboard: [[
       { text: t('verify.btn_submit', lang), callback_data: `task:submit:${taskId}` },
+      { text: t('approval.btn_edit', lang), callback_data: `task:vedit:${taskId}` },
       { text: t('verify.btn_cancel', lang), callback_data: `task:cancel:${taskId}` },
     ]],
   };
@@ -409,6 +410,17 @@ export async function handleVerificationCallback(
       ).catch(() => undefined);
     }
     await answerCallbackQuery(callbackQueryId, t('verify.cancelled', lang));
+  } else if (action === 'vedit') {
+    pendingFieldEdits.set(fromId, { mode: 'menu', taskId });
+    const sent = await sendMessage(fromId, t('approval.edit_menu_title', lang, { id: taskId }), {
+      reply_markup: buildEditSubmenuKeyboard(lang),
+    }).catch(() => null);
+    if (!sent) {
+      pendingFieldEdits.delete(fromId);
+      await answerCallbackQuery(callbackQueryId, t('error.generic', lang));
+      return;
+    }
+    await answerCallbackQuery(callbackQueryId);
   }
 }
 
@@ -540,8 +552,16 @@ export async function handleApprovalCallback(
     return;
   }
   if (task.status !== 'PENDING') {
-    await answerCallbackQuery(callbackQueryId, t('approval.already_processed', lang));
-    return;
+    if (
+      task.status === 'DRAFT' &&
+      task.authorTelegramId === fromId &&
+      (action === 'editcancel' || action === 'editclear')
+    ) {
+      // DRAFT task author editing — fall through
+    } else {
+      await answerCallbackQuery(callbackQueryId, t('approval.already_processed', lang));
+      return;
+    }
   }
 
   const reviewer = await db.sharedUser.findUnique({ where: { telegramId: fromId } });
@@ -598,15 +618,29 @@ export async function handleApprovalCallback(
     await applyFieldEdit(taskId, field, '-', lang);
     const clearedTask = await db.taskApproval.findUnique({ where: { id: taskId } });
     if (clearedTask) {
-      const result = await sendMessage(fromId, buildCardText(clearedTask, lang), {
-        reply_markup: buildTaskActionsReplyKeyboard(clearedTask, lang),
-      });
-      taskViewContext.set(fromId, taskId);
-      await db.taskApprovalNotification.upsert({
-        where: { approvalId_recipientTelegramId: { approvalId: taskId, recipientTelegramId: fromId } },
-        update: { messageId: result.message_id },
-        create: { approvalId: taskId, recipientTelegramId: fromId, messageId: result.message_id },
-      });
+      if (clearedTask.status === 'DRAFT') {
+        if (clearedTask.sourceChatId && clearedTask.verificationMsgId) {
+          await editMessageText(
+            clearedTask.sourceChatId,
+            clearedTask.verificationMsgId,
+            buildVerificationText(clearedTask, lang),
+            { reply_markup: buildVerificationKeyboard(clearedTask.id, lang) },
+          ).catch(() => undefined);
+        }
+        await sendMessage(fromId, t('approval.field_cleared', lang), {
+          reply_markup: { remove_keyboard: true },
+        }).catch(() => undefined);
+      } else {
+        const result = await sendMessage(fromId, buildCardText(clearedTask, lang), {
+          reply_markup: buildTaskActionsReplyKeyboard(clearedTask, lang),
+        });
+        taskViewContext.set(fromId, taskId);
+        await db.taskApprovalNotification.upsert({
+          where: { approvalId_recipientTelegramId: { approvalId: taskId, recipientTelegramId: fromId } },
+          update: { messageId: result.message_id },
+          create: { approvalId: taskId, recipientTelegramId: fromId, messageId: result.message_id },
+        });
+      }
     }
     await answerCallbackQuery(callbackQueryId, t('approval.field_cleared', lang));
   } else if (action === 'pickproject') {
