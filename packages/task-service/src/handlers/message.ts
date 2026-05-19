@@ -4,7 +4,7 @@ import type { Lang } from '@tg-team-assistant/shared';
 import { config } from '../config';
 import { sendMessage, sendPhoto, editMessageText } from '../telegram';
 import { extractTask } from '../ai';
-import { sendVerificationCard, buildCardText, buildVerificationText, buildVerificationKeyboard, performApprove, performReject, performPickProject, performPickAssignee, pendingFieldEdits, buildEditSubmenuKeyboard, applyFieldEdit, taskViewContext, buildTaskActionsReplyKeyboard, pendingProjectPick, pendingAssigneePick, performSetProject, performSetAssignee } from '../approval';
+import { sendVerificationCard, sendApprovalCard, buildCardText, buildVerificationText, buildVerificationKeyboard, performApprove, performReject, performPickProject, performPickAssignee, pendingFieldEdits, buildEditSubmenuKeyboard, applyFieldEdit, taskViewContext, buildTaskActionsReplyKeyboard, pendingProjectPick, pendingAssigneePick, performSetProject, performSetAssignee } from '../approval';
 import { sendSetupMenu, sendWsSubmenu, sendAiSubmenu, sendManagerRolesMenu, handleSetupCallback, applySetupInput, pendingSetup, pendingManagerRoles } from './setup';
 import { handleTeam, handleTasks, handleChats, handlePending, handleSync } from './admin';
 import { computeRoleFromWs } from './admin';
@@ -774,6 +774,8 @@ async function processTaskMessage(
     return;
   }
 
+  const isManagerAuthor = isManagerLevel(user.role, BigInt(from.id) === config.adminTelegramId);
+
   const approval = await db.taskApproval.create({
     data: {
       title: extracted.title,
@@ -790,10 +792,19 @@ async function processTaskMessage(
       sourceMessageId: msg.message_id,
       sourceText: text.slice(0, 1000),
       aiConfidence: extracted.confidence,
-      status: 'DRAFT',
+      status: isManagerAuthor ? 'PENDING' : 'DRAFT',
       authorTelegramId: BigInt(from.id),
     },
   });
 
-  await sendVerificationCard(approval, BigInt(msg.chat.id), lang);
+  if (isManagerAuthor) {
+    await sendApprovalCard(approval);
+    if (sourceType !== 'DM') {
+      await sendMessage(msg.chat.id, t('message.task_submitted', lang), {
+        reply_parameters: { message_id: msg.message_id },
+      }).catch(() => undefined);
+    }
+  } else {
+    await sendVerificationCard(approval, BigInt(msg.chat.id), lang);
+  }
 }
