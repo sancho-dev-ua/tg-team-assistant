@@ -28,8 +28,17 @@ export async function handleCallback(update: Update): Promise<void> {
     return;
   }
 
-  // ── task:submit / task:cancel — author verification (any registered user) ────
-  if (cq.data.startsWith('task:submit:') || cq.data.startsWith('task:cancel:') || cq.data.startsWith('task:vedit:')) {
+  // ── task:submit / task:cancel / task:vedit / task:vpick* / task:vset* / task:vcard — author verification ────
+  if (
+    cq.data.startsWith('task:submit:') ||
+    cq.data.startsWith('task:cancel:') ||
+    cq.data.startsWith('task:vedit:') ||
+    cq.data.startsWith('task:vpickproject:') ||
+    cq.data.startsWith('task:vsetproject:') ||
+    cq.data.startsWith('task:vpickassignee:') ||
+    cq.data.startsWith('task:vsetassignee:') ||
+    cq.data.startsWith('task:vcard:')
+  ) {
     await handleVerificationCallback(cq.id, cq.data, fromId);
     return;
   }

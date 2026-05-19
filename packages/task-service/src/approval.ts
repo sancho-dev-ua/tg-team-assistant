@@ -331,13 +331,29 @@ export function buildVerificationText(task: TaskApproval, lang: Lang = 'uk'): st
   return lines.join('\n');
 }
 
-export function buildVerificationKeyboard(taskId: number, lang: Lang = 'uk') {
+export function buildVerificationKeyboard(
+  taskId: number,
+  lang: Lang = 'uk',
+  task?: { wsProjectId?: string | null; wsAssigneeEmail?: string | null },
+) {
   return {
-    inline_keyboard: [[
-      { text: t('verify.btn_submit', lang), callback_data: `task:submit:${taskId}` },
-      { text: t('approval.btn_edit', lang), callback_data: `task:vedit:${taskId}` },
-      { text: t('verify.btn_cancel', lang), callback_data: `task:cancel:${taskId}` },
-    ]],
+    inline_keyboard: [
+      [
+        { text: t('verify.btn_submit', lang), callback_data: `task:submit:${taskId}` },
+        { text: t('approval.btn_edit', lang), callback_data: `task:vedit:${taskId}` },
+        { text: t('verify.btn_cancel', lang), callback_data: `task:cancel:${taskId}` },
+      ],
+      [
+        {
+          text: t(task?.wsProjectId ? 'approval.btn_change_project' : 'approval.btn_select_project', lang),
+          callback_data: `task:vpickproject:${taskId}`,
+        },
+        {
+          text: t(task?.wsAssigneeEmail ? 'approval.btn_change_assignee' : 'approval.btn_select_assignee', lang),
+          callback_data: `task:vpickassignee:${taskId}`,
+        },
+      ],
+    ],
   };
 }
 
@@ -347,7 +363,7 @@ export async function sendVerificationCard(
   lang: Lang,
 ): Promise<void> {
   const text = buildVerificationText(task, lang);
-  const keyboard = buildVerificationKeyboard(task.id, lang);
+  const keyboard = buildVerificationKeyboard(task.id, lang, task);
   const result = await sendMessage(chatId, text, { reply_markup: keyboard });
   await db.taskApproval.update({
     where: { id: task.id },
@@ -419,6 +435,93 @@ export async function handleVerificationCallback(
       pendingFieldEdits.delete(fromId);
       await answerCallbackQuery(callbackQueryId, t('error.generic', lang));
       return;
+    }
+    await answerCallbackQuery(callbackQueryId);
+  } else if (action === 'vpickproject') {
+    const projects = await db.taskWsProjectCache.findMany({ where: { status: 'active' }, orderBy: { name: 'asc' } });
+    if (!projects.length) {
+      await answerCallbackQuery(callbackQueryId, t('approval.no_projects', lang));
+      return;
+    }
+    const rows = projects
+      .map((p) => {
+        const cb = `task:vsetproject:${taskId}:${p.wsId}`;
+        return cb.length <= 64 ? [{ text: p.name, callback_data: cb }] : null;
+      })
+      .filter((r): r is { text: string; callback_data: string }[] => r !== null);
+    rows.push([{ text: t('approval.btn_back', lang), callback_data: `task:vcard:${taskId}` }]);
+    if (task.sourceChatId && task.verificationMsgId) {
+      await editMessageText(
+        task.sourceChatId, task.verificationMsgId,
+        t('approval.select_project', lang),
+        { reply_markup: { inline_keyboard: rows } },
+      ).catch(() => undefined);
+    }
+    await answerCallbackQuery(callbackQueryId);
+  } else if (action === 'vsetproject') {
+    const wsId = parts[3];
+    const proj = await db.taskWsProjectCache.findUnique({ where: { wsId } });
+    const updatedTask = await db.taskApproval.update({
+      where: { id: taskId },
+      data: { wsProjectId: proj?.wsId ?? null, wsProjectName: proj?.name ?? null },
+    });
+    if (updatedTask.sourceChatId && updatedTask.verificationMsgId) {
+      await editMessageText(
+        updatedTask.sourceChatId, updatedTask.verificationMsgId,
+        buildVerificationText(updatedTask, lang),
+        { reply_markup: buildVerificationKeyboard(updatedTask.id, lang, updatedTask) },
+      ).catch(() => undefined);
+    }
+    await answerCallbackQuery(callbackQueryId, t('approval.project_set', lang));
+  } else if (action === 'vpickassignee') {
+    const users = await db.taskWsUserCache.findMany({ where: { isClient: false }, orderBy: { name: 'asc' } });
+    if (!users.length) {
+      await answerCallbackQuery(callbackQueryId, t('approval.no_assignees', lang));
+      return;
+    }
+    const rows: { text: string; callback_data: string }[][] = [
+      [{ text: t('approval.btn_no_assignee', lang), callback_data: `task:vsetassignee:${taskId}:-` }],
+    ];
+    for (const u of users) {
+      const cb = `task:vsetassignee:${taskId}:${u.email}`;
+      if (cb.length <= 64) rows.push([{ text: u.name, callback_data: cb }]);
+    }
+    rows.push([{ text: t('approval.btn_back', lang), callback_data: `task:vcard:${taskId}` }]);
+    if (task.sourceChatId && task.verificationMsgId) {
+      await editMessageText(
+        task.sourceChatId, task.verificationMsgId,
+        t('approval.select_assignee', lang),
+        { reply_markup: { inline_keyboard: rows } },
+      ).catch(() => undefined);
+    }
+    await answerCallbackQuery(callbackQueryId);
+  } else if (action === 'vsetassignee') {
+    const assigneeKey = parts[3];
+    let assigneeEmail: string | null = null;
+    let assigneeName: string | null = null;
+    if (assigneeKey !== '-') {
+      const u = await db.taskWsUserCache.findFirst({ where: { email: assigneeKey } });
+      if (u) { assigneeEmail = u.email; assigneeName = u.name; }
+    }
+    const updatedTask = await db.taskApproval.update({
+      where: { id: taskId },
+      data: { wsAssigneeEmail: assigneeEmail, wsAssigneeName: assigneeName },
+    });
+    if (updatedTask.sourceChatId && updatedTask.verificationMsgId) {
+      await editMessageText(
+        updatedTask.sourceChatId, updatedTask.verificationMsgId,
+        buildVerificationText(updatedTask, lang),
+        { reply_markup: buildVerificationKeyboard(updatedTask.id, lang, updatedTask) },
+      ).catch(() => undefined);
+    }
+    await answerCallbackQuery(callbackQueryId, t('approval.assignee_set', lang));
+  } else if (action === 'vcard') {
+    if (task.sourceChatId && task.verificationMsgId) {
+      await editMessageText(
+        task.sourceChatId, task.verificationMsgId,
+        buildVerificationText(task, lang),
+        { reply_markup: buildVerificationKeyboard(task.id, lang, task) },
+      ).catch(() => undefined);
     }
     await answerCallbackQuery(callbackQueryId);
   }
@@ -624,7 +727,7 @@ export async function handleApprovalCallback(
             clearedTask.sourceChatId,
             clearedTask.verificationMsgId,
             buildVerificationText(clearedTask, lang),
-            { reply_markup: buildVerificationKeyboard(clearedTask.id, lang) },
+            { reply_markup: buildVerificationKeyboard(clearedTask.id, lang, clearedTask) },
           ).catch(() => undefined);
         }
         await sendMessage(fromId, t('approval.field_cleared', lang), {

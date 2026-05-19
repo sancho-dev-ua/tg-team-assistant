@@ -466,7 +466,7 @@ export async function handleMessage(update: Update): Promise<void> {
                 task.sourceChatId,
                 task.verificationMsgId,
                 buildVerificationText(task, lang),
-                { reply_markup: buildVerificationKeyboard(task.id, lang) },
+                { reply_markup: buildVerificationKeyboard(task.id, lang, task) },
               ).catch(() => undefined);
             }
             await sendMessage(chatId, buildVerificationText(task, lang), {
@@ -539,7 +539,7 @@ export async function handleMessage(update: Update): Promise<void> {
                 task.sourceChatId,
                 task.verificationMsgId,
                 buildVerificationText(task, lang),
-                { reply_markup: buildVerificationKeyboard(task.id, lang) },
+                { reply_markup: buildVerificationKeyboard(task.id, lang, task) },
               ).catch(() => undefined);
             }
             await sendMessage(chatId, t('approval.field_saved', lang), {
