@@ -36,6 +36,15 @@ export const uk: Record<string, string> = {
   'user.role_assigned_client': '✅ Ваш акаунт підключено до Worksection як <b>Клієнт</b>.\nТепер ви можете подавати завдання.',
   'user.role_promoted_manager': '✅ Вам надано доступ <b>Менеджера</b>.\nТепер ви можете підтверджувати завдання та керувати командою.',
 
+  // Approver field and picker
+  'approval.approver': 'Підтверджувач',
+  'approval.no_approver': 'не призначено',
+  'approval.btn_change_approver': '👤 Змінити підтверджувача',
+  'approver.pick_title': 'Оберіть підтверджувача:',
+  'approver.pick_other_teams': '🔍 Підтверджувачі інших команд',
+  'approver.set_toast': '✅ Підтверджувача встановлено',
+  'approver.not_found': 'Підтверджувача не знайдено',
+
   // Approval card buttons
   'approval.btn_approve': '✅ Підтвердити',
   'approval.btn_edit': '✏️ Редагувати',
@@ -154,14 +163,18 @@ export const uk: Record<string, string> = {
   'setup.btn_ai': '🤖 AI провайдер',
   'setup.btn_scan': '🕐 Розклад',
   'setup.btn_testws': '🧪 Тест WS',
-  'setup.btn_manager_roles': '🧑‍💼 Ролі менеджерів',
+  'setup.btn_approvers': '🧑‍💼 Підтверджувачі',
   'setup.admin_only': '⛔ Команди налаштування доступні лише адміністратору.',
-  'setup.mgrrole_choose': 'Оберіть ролі Worksection, яким надається доступ <b>Менеджера</b> у боті.\nНатисніть для перемикання (✅ = активно):',
-  'setup.mgrrole_no_roles': '⚠️ Ролей WS у кеші немає — спочатку синхронізуйте користувачів.',
-  'setup.mgrrole_btn_save': '💾 Зберегти',
-  'setup.mgrrole_btn_cancel': '✖️ Скасувати',
-  'setup.mgrrole_saved': '✅ Ролі менеджера оновлено.',
-  'setup.mgrrole_cancelled': 'Скасовано.',
+  'setup.approvers_title': '🧑‍💼 <b>Підтверджувачі завдань</b>\n\nОберіть, хто підтверджує завдання для кожної команди.\nНатисніть на учасника для перемикання (✅ = підтверджувач):',
+  'setup.approvers_no_ws': '⚠️ Worksection не налаштовано. Спочатку налаштуйте підключення.',
+  'setup.approvers_fetch_error': '❌ Не вдалося завантажити команди: {error}',
+  'setup.approvers_team_section': '📁 {team}',
+  'setup.approvers_save': '💾 Зберегти',
+  'setup.approvers_cancel': '✖️ Скасувати',
+  'setup.approvers_saved': '✅ Підтверджувачів оновлено.',
+  'setup.approvers_cancelled': 'Скасовано.',
+  'setup.approvers_status': '🧑‍💼 Підтверджувачі: {count}',
+  'setup.approvers_env_note': 'ℹ️ Додаткові підтверджувачі задані через MANAGER_PRESETS і тут не відображаються.',
 
   // Worksection submenu
   'setup.ws_btn_domain': '🌐 Домен',

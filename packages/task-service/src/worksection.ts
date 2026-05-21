@@ -103,10 +103,11 @@ export async function refreshCache(): Promise<void> {
       const isClient = m.group ? (groupClientMap.get(m.group.toLowerCase()) ?? false) : false;
       const wsGroupId = m.group ? (groupIdMap.get(m.group.toLowerCase()) ?? null) : null;
       const wsRole = m.role ?? null;
+      const wsId = String(m.id);
       return db.taskWsUserCache.upsert({
         where: { email: m.email },
-        update: { name: m.name, telegramUsername, isClient, wsGroupId, wsRole },
-        create: { email: m.email, name: m.name, telegramUsername, isClient, wsGroupId, wsRole },
+        update: { wsId, name: m.name, telegramUsername, isClient, wsGroupId, wsRole },
+        create: { email: m.email, wsId, name: m.name, telegramUsername, isClient, wsGroupId, wsRole },
       });
     }),
   ]);

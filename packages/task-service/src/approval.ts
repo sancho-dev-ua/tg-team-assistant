@@ -5,6 +5,8 @@ import { config } from './config';
 import { sendMessage, editMessageText, editMessageReplyMarkup, answerCallbackQuery } from './telegram';
 import { createTask } from './worksection';
 import { t } from './i18n';
+import { getApproversForGroup, getAllApprovers, autoAssignApprover, shouldShowApproverPicker } from './approvers';
+import type { ResolvedApprover } from './approvers';
 
 // ── Role helpers ──────────────────────────────────────────────────────────────
 
@@ -20,16 +22,22 @@ export async function isApprover(telegramId: bigint): Promise<boolean> {
   return user?.role === 'ADMIN' || user?.role === 'MANAGER';
 }
 
-/** Collect all Telegram IDs that should receive approval cards. */
-async function getApproverIds(): Promise<bigint[]> {
-  const dbApprovers = await db.sharedUser.findMany({
-    where: { role: { in: ['ADMIN', 'MANAGER'] } },
-    select: { telegramId: true },
-  });
-  const ids = new Map<string, bigint>();
-  ids.set(String(config.adminTelegramId), config.adminTelegramId);
-  for (const a of dbApprovers) ids.set(String(a.telegramId), a.telegramId);
-  return [...ids.values()];
+/**
+ * Resolves the Telegram ID for the assigned approver of a task.
+ * Falls back to admin if the approver has no Telegram linked or none is assigned.
+ */
+async function resolveApproverTelegramId(task: TaskApproval): Promise<bigint> {
+  if (task.approverWsUserId) {
+    const wsUser = await db.taskWsUserCache.findFirst({ where: { wsId: task.approverWsUserId } });
+    if (wsUser?.telegramUsername) {
+      const botUser = await db.sharedUser.findFirst({
+        where: { username: wsUser.telegramUsername },
+        select: { telegramId: true },
+      });
+      if (botUser) return botUser.telegramId;
+    }
+  }
+  return config.adminTelegramId;
 }
 
 // ── Approval card builder ─────────────────────────────────────────────────────
@@ -47,6 +55,8 @@ export function buildCardText(task: TaskApproval, lang: Lang = 'uk'): string {
   ];
   if (task.wsProjectName) lines.push(`<b>${t('approval.project', lang)}:</b> ${task.wsProjectName}`);
   if (task.wsAssigneeName) lines.push(`<b>${t('approval.assignee', lang)}:</b> ${task.wsAssigneeName}`);
+  const approverLabel = task.approverName ?? t('approval.no_approver', lang);
+  lines.push(`<b>${t('approval.approver', lang)}:</b> ${approverLabel}`);
   if (task.dateEnd) lines.push(`<b>${t('approval.due_date', lang)}:</b> ${task.dateEnd}`);
   if (task.description) lines.push(`\n<b>${t('approval.description', lang)}:</b>\n${task.description}`);
   if (task.aiConfidence != null) lines.push(`\n<i>AI: ${Math.round(task.aiConfidence * 100)}%</i>`);
@@ -103,46 +113,24 @@ export function buildAssigneeKeyboard(
   return { inline_keyboard: rows };
 }
 
-// ── Send card to all approvers ────────────────────────────────────────────────
+// ── Send card to assigned approver ───────────────────────────────────────────
 
 export async function sendApprovalCard(task: TaskApproval): Promise<void> {
   const lang = await getAdminLang();
   const text = buildCardText(task, lang);
   const keyboard = buildKeyboard(task.id, lang, !!task.wsProjectId, !!task.wsAssigneeEmail);
-  const recipientIds = await getApproverIds();
+  const recipientId = await resolveApproverTelegramId(task);
 
-  for (const recipientId of recipientIds) {
-    try {
-      const result = await sendMessage(recipientId, text, { reply_markup: keyboard });
-      await db.taskApprovalNotification.upsert({
-        where: {
-          approvalId_recipientTelegramId: {
-            approvalId: task.id,
-            recipientTelegramId: recipientId,
-          },
-        },
-        update: { messageId: result.message_id },
-        create: { approvalId: task.id, recipientTelegramId: recipientId, messageId: result.message_id },
-      });
-    } catch (err) {
-      console.error(`[approval] Failed to send card to ${recipientId}:`, err);
-    }
-  }
-
-  // Keep approvalMsgId pointing at primary admin's message for backward compat
-  const adminNote = await db.taskApprovalNotification.findUnique({
-    where: {
-      approvalId_recipientTelegramId: {
-        approvalId: task.id,
-        recipientTelegramId: config.adminTelegramId,
-      },
-    },
-  });
-  if (adminNote) {
-    await db.taskApproval.update({
-      where: { id: task.id },
-      data: { approvalMsgId: adminNote.messageId },
+  try {
+    const result = await sendMessage(recipientId, text, { reply_markup: keyboard });
+    await db.taskApprovalNotification.upsert({
+      where: { approvalId_recipientTelegramId: { approvalId: task.id, recipientTelegramId: recipientId } },
+      update: { messageId: result.message_id },
+      create: { approvalId: task.id, recipientTelegramId: recipientId, messageId: result.message_id },
     });
+    await db.taskApproval.update({ where: { id: task.id }, data: { approvalMsgId: result.message_id } });
+  } catch (err) {
+    console.error(`[approval] Failed to send card to ${recipientId}:`, err);
   }
 }
 
@@ -325,6 +313,8 @@ export function buildVerificationText(task: TaskApproval, lang: Lang = 'uk'): st
   ];
   if (task.wsProjectName) lines.push(`<b>${t('approval.project', lang)}:</b> ${task.wsProjectName}`);
   if (task.wsAssigneeName) lines.push(`<b>${t('approval.assignee', lang)}:</b> ${task.wsAssigneeName}`);
+  const approverLabel = task.approverName ?? t('approval.no_approver', lang);
+  lines.push(`<b>${t('approval.approver', lang)}:</b> ${approverLabel}`);
   if (task.dateEnd) lines.push(`<b>${t('approval.due_date', lang)}:</b> ${task.dateEnd}`);
   if (task.description) lines.push(`\n<b>${t('approval.description', lang)}:</b>\n${task.description}`);
   if (task.aiConfidence != null) lines.push(`\n<i>AI: ${Math.round(task.aiConfidence * 100)}%</i>`);
@@ -335,26 +325,45 @@ export function buildVerificationKeyboard(
   taskId: number,
   lang: Lang = 'uk',
   task?: { wsProjectId?: string | null; wsAssigneeEmail?: string | null },
+  showApproverPicker = false,
 ) {
-  return {
-    inline_keyboard: [
-      [
-        { text: t('verify.btn_submit', lang), callback_data: `task:submit:${taskId}` },
-        { text: t('approval.btn_edit', lang), callback_data: `task:vedit:${taskId}` },
-        { text: t('verify.btn_cancel', lang), callback_data: `task:cancel:${taskId}` },
-      ],
-      [
-        {
-          text: t(task?.wsProjectId ? 'approval.btn_change_project' : 'approval.btn_select_project', lang),
-          callback_data: `task:vpickproject:${taskId}`,
-        },
-        {
-          text: t(task?.wsAssigneeEmail ? 'approval.btn_change_assignee' : 'approval.btn_select_assignee', lang),
-          callback_data: `task:vpickassignee:${taskId}`,
-        },
-      ],
+  const rows: { text: string; callback_data: string }[][] = [
+    [
+      { text: t('verify.btn_submit', lang), callback_data: `task:submit:${taskId}` },
+      { text: t('approval.btn_edit', lang), callback_data: `task:vedit:${taskId}` },
+      { text: t('verify.btn_cancel', lang), callback_data: `task:cancel:${taskId}` },
     ],
-  };
+    [
+      {
+        text: t(task?.wsProjectId ? 'approval.btn_change_project' : 'approval.btn_select_project', lang),
+        callback_data: `task:vpickproject:${taskId}`,
+      },
+      {
+        text: t(task?.wsAssigneeEmail ? 'approval.btn_change_assignee' : 'approval.btn_select_assignee', lang),
+        callback_data: `task:vpickassignee:${taskId}`,
+      },
+    ],
+  ];
+  if (showApproverPicker) {
+    rows.push([{ text: t('approval.btn_change_approver', lang), callback_data: `task:vpickapprover:${taskId}` }]);
+  }
+  return { inline_keyboard: rows };
+}
+
+export function buildApproverPickerKeyboard(
+  taskId: number,
+  teamApprovers: ResolvedApprover[],
+  hasOtherTeams: boolean,
+  lang: Lang,
+) {
+  const rows: { text: string; callback_data: string }[][] = teamApprovers.map((a) => ([
+    { text: a.name, callback_data: `task:vsetapprover:${taskId}:${a.wsUserId}` },
+  ]));
+  if (hasOtherTeams) {
+    rows.push([{ text: t('approver.pick_other_teams', lang), callback_data: `task:vallapprovers:${taskId}` }]);
+  }
+  rows.push([{ text: t('approval.btn_back', lang), callback_data: `task:vcard:${taskId}` }]);
+  return { inline_keyboard: rows };
 }
 
 export async function sendVerificationCard(
@@ -362,11 +371,36 @@ export async function sendVerificationCard(
   chatId: bigint,
   lang: Lang,
 ): Promise<void> {
-  const text = buildVerificationText(task, lang);
-  const keyboard = buildVerificationKeyboard(task.id, lang, task);
+  // Find author's WS group for approver resolution
+  const authorWsUser = task.authorTelegramId
+    ? await db.taskWsUserCache.findFirst({
+        where: {
+          telegramUsername: {
+            in: await db.sharedUser
+              .findUnique({ where: { telegramId: task.authorTelegramId }, select: { username: true } })
+              .then((u) => (u?.username ? [u.username] : [])),
+          },
+        },
+      })
+    : null;
+  const authorWsGroupId = authorWsUser?.wsGroupId ? String(authorWsUser.wsGroupId) : null;
+
+  // Auto-assign if exactly one total approver
+  let updatedTask = task;
+  const autoApprover = await autoAssignApprover(authorWsGroupId);
+  if (autoApprover && !task.approverWsUserId) {
+    updatedTask = await db.taskApproval.update({
+      where: { id: task.id },
+      data: { approverWsUserId: autoApprover.wsUserId, approverName: autoApprover.name },
+    });
+  }
+
+  const showPicker = await shouldShowApproverPicker(authorWsGroupId);
+  const text = buildVerificationText(updatedTask, lang);
+  const keyboard = buildVerificationKeyboard(updatedTask.id, lang, updatedTask, showPicker);
   const result = await sendMessage(chatId, text, { reply_markup: keyboard });
   await db.taskApproval.update({
-    where: { id: task.id },
+    where: { id: updatedTask.id },
     data: { verificationMsgId: result.message_id },
   });
 }
@@ -516,14 +550,91 @@ export async function handleVerificationCallback(
     }
     await answerCallbackQuery(callbackQueryId, t('approval.assignee_set', lang));
   } else if (action === 'vcard') {
+    const authorWsUser = task.authorTelegramId
+      ? await db.taskWsUserCache.findFirst({
+          where: {
+            telegramUsername: {
+              in: await db.sharedUser
+                .findUnique({ where: { telegramId: task.authorTelegramId }, select: { username: true } })
+                .then((u) => (u?.username ? [u.username] : [])),
+            },
+          },
+        })
+      : null;
+    const authorWsGroupId = authorWsUser?.wsGroupId ? String(authorWsUser.wsGroupId) : null;
+    const showPicker = await shouldShowApproverPicker(authorWsGroupId);
     if (task.sourceChatId && task.verificationMsgId) {
       await editMessageText(
         task.sourceChatId, task.verificationMsgId,
         buildVerificationText(task, lang),
-        { reply_markup: buildVerificationKeyboard(task.id, lang, task) },
+        { reply_markup: buildVerificationKeyboard(task.id, lang, task, showPicker) },
       ).catch(() => undefined);
     }
     await answerCallbackQuery(callbackQueryId);
+  } else if (action === 'vpickapprover') {
+    const authorWsUser = task.authorTelegramId
+      ? await db.taskWsUserCache.findFirst({
+          where: {
+            telegramUsername: {
+              in: await db.sharedUser
+                .findUnique({ where: { telegramId: task.authorTelegramId }, select: { username: true } })
+                .then((u) => (u?.username ? [u.username] : [])),
+            },
+          },
+        })
+      : null;
+    const authorWsGroupId = authorWsUser?.wsGroupId ? String(authorWsUser.wsGroupId) : null;
+    const teamApprovers = authorWsGroupId ? await getApproversForGroup(authorWsGroupId) : [];
+    const allApprovers = await getAllApprovers();
+    const hasOtherTeams = allApprovers.some((a) => a.wsGroupId !== authorWsGroupId);
+    const keyboard = buildApproverPickerKeyboard(taskId, teamApprovers, hasOtherTeams, lang);
+    if (task.sourceChatId && task.verificationMsgId) {
+      await editMessageText(
+        task.sourceChatId, task.verificationMsgId,
+        t('approver.pick_title', lang),
+        { reply_markup: keyboard },
+      ).catch(() => undefined);
+    }
+    await answerCallbackQuery(callbackQueryId);
+  } else if (action === 'vallapprovers') {
+    const allApprovers = await getAllApprovers();
+    const keyboard = buildApproverPickerKeyboard(taskId, allApprovers, false, lang);
+    if (task.sourceChatId && task.verificationMsgId) {
+      await editMessageText(
+        task.sourceChatId, task.verificationMsgId,
+        t('approver.pick_title', lang),
+        { reply_markup: keyboard },
+      ).catch(() => undefined);
+    }
+    await answerCallbackQuery(callbackQueryId);
+  } else if (action === 'vsetapprover') {
+    const wsUserId = parts[3];
+    const wsUser = await db.taskWsUserCache.findFirst({ where: { wsId: wsUserId } });
+    const updatedTask = await db.taskApproval.update({
+      where: { id: taskId },
+      data: { approverWsUserId: wsUserId, approverName: wsUser?.name ?? null },
+    });
+    const authorWsUser = task.authorTelegramId
+      ? await db.taskWsUserCache.findFirst({
+          where: {
+            telegramUsername: {
+              in: await db.sharedUser
+                .findUnique({ where: { telegramId: task.authorTelegramId }, select: { username: true } })
+                .then((u) => (u?.username ? [u.username] : [])),
+            },
+          },
+        })
+      : null;
+    const authorWsGroupId = authorWsUser?.wsGroupId ? String(authorWsUser.wsGroupId) : null;
+    const showPicker = await shouldShowApproverPicker(authorWsGroupId);
+    if (updatedTask.sourceChatId && updatedTask.verificationMsgId) {
+      await editMessageText(
+        updatedTask.sourceChatId, updatedTask.verificationMsgId,
+        buildVerificationText(updatedTask, lang),
+        { reply_markup: buildVerificationKeyboard(updatedTask.id, lang, updatedTask, showPicker) },
+      ).catch(() => undefined);
+    }
+    await answerCallbackQuery(callbackQueryId, t('approver.set_toast', lang));
   }
 }
 

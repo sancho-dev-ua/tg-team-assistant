@@ -3,7 +3,7 @@ import type { Lang } from '@tg-team-assistant/shared';
 import { sendMessage, answerCallbackQuery } from '../telegram';
 import { backReplyKeyboard } from './nav';
 import { getAdminLang } from '../approval';
-import { getSettings } from '../settings';
+import { getAllApprovers } from '../approvers';
 import { t } from '../i18n';
 
 // ── /team ─────────────────────────────────────────────────────────────────────
@@ -128,16 +128,15 @@ export async function handleSync(chatId: bigint | number, lang: Lang): Promise<v
 // ── Role sync engine (shared with user:recheck callback) ─────────────────────
 
 export async function syncAllRoles(): Promise<{ updated: number }> {
-  const settings = await getSettings();
-  const managerRoles = settings.wsManagerRoles;
+  // Build approver wsUserId set once for the whole sync pass
+  const allApprovers = await getAllApprovers();
+  const approverWsUserIds = new Set(allApprovers.map((a) => a.wsUserId));
 
-  const users = await db.sharedUser.findMany({
-    where: { role: { not: 'ADMIN' } },
-  });
+  const users = await db.sharedUser.findMany({ where: { role: { not: 'ADMIN' } } });
 
   let updated = 0;
   for (const user of users) {
-    const newRole = await computeRoleFromWs(user.username, managerRoles);
+    const newRole = await computeRoleFromWs(user.username, approverWsUserIds);
     if (user.role !== newRole) {
       await db.sharedUser.update({ where: { id: user.id }, data: { role: newRole } });
       if (user.role === 'UNASSIGNED' && newRole !== 'UNASSIGNED') {
@@ -154,17 +153,18 @@ export async function syncAllRoles(): Promise<{ updated: number }> {
   return { updated };
 }
 
-/** Determine what role a user should have based on WS cache data. */
+/** Determine what role a user should have based on WS cache data and configured approvers. */
 export async function computeRoleFromWs(
   username: string | null | undefined,
-  managerRoles: string[],
+  approverWsUserIds?: Set<string>,
 ): Promise<'MANAGER' | 'TEAM_MEMBER' | 'CLIENT_MEMBER' | 'UNASSIGNED'> {
   if (!username) return 'UNASSIGNED';
   const wsUser = await db.taskWsUserCache.findFirst({
     where: { telegramUsername: username.toLowerCase() },
   });
   if (!wsUser) return 'UNASSIGNED';
-  if (wsUser.wsRole && managerRoles.includes(wsUser.wsRole)) return 'MANAGER';
+  const approverIds = approverWsUserIds ?? new Set((await getAllApprovers()).map((a) => a.wsUserId));
+  if (wsUser.wsId && approverIds.has(wsUser.wsId)) return 'MANAGER';
   if (wsUser.isClient) return 'CLIENT_MEMBER';
   return 'TEAM_MEMBER';
 }
@@ -187,8 +187,7 @@ export async function handleUserCallback(
   }
 
   if (action === 'recheck') {
-    const settings = await getSettings();
-    const newRole = await computeRoleFromWs(user.username, settings.wsManagerRoles);
+    const newRole = await computeRoleFromWs(user.username);
     if (newRole === 'UNASSIGNED') {
       await answerCallbackQuery(callbackQueryId, t('admin.recheck_not_found', lang));
       return;

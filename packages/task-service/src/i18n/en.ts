@@ -36,6 +36,15 @@ export const en: Record<string, string> = {
   'user.role_assigned_client': '✅ Your account has been linked to Worksection as <b>Client</b>.\nYou can now submit tasks.',
   'user.role_promoted_manager': '✅ You have been granted <b>Manager</b> access.\nYou can now approve tasks and manage the team.',
 
+  // Approver field and picker
+  'approval.approver': 'Approver',
+  'approval.no_approver': 'not assigned',
+  'approval.btn_change_approver': '👤 Change approver',
+  'approver.pick_title': 'Select approver:',
+  'approver.pick_other_teams': '🔍 Other teams\' approvers',
+  'approver.set_toast': '✅ Approver set',
+  'approver.not_found': 'Approver not found',
+
   // Approval card buttons
   'approval.btn_approve': '✅ Approve',
   'approval.btn_edit': '✏️ Edit',
@@ -154,14 +163,18 @@ export const en: Record<string, string> = {
   'setup.btn_ai': '🤖 AI provider',
   'setup.btn_scan': '🕐 Schedule',
   'setup.btn_testws': '🧪 Test WS',
-  'setup.btn_manager_roles': '🧑‍💼 Manager roles',
+  'setup.btn_approvers': '🧑‍💼 Approvers',
   'setup.admin_only': '⛔ Setup commands are available to the administrator only.',
-  'setup.mgrrole_choose': 'Select Worksection roles that get <b>Manager</b> access in the bot.\nTap to toggle (✅ = enabled):',
-  'setup.mgrrole_no_roles': '⚠️ No WS roles in cache — sync Worksection users first.',
-  'setup.mgrrole_btn_save': '💾 Save',
-  'setup.mgrrole_btn_cancel': '✖️ Cancel',
-  'setup.mgrrole_saved': '✅ Manager roles updated.',
-  'setup.mgrrole_cancelled': 'Cancelled.',
+  'setup.approvers_title': '🧑‍💼 <b>Task Approvers</b>\n\nSelect who approves tasks for each team.\nTap a member to toggle (✅ = approver):',
+  'setup.approvers_no_ws': '⚠️ Worksection is not configured. Set up the connection first.',
+  'setup.approvers_fetch_error': '❌ Failed to load teams: {error}',
+  'setup.approvers_team_section': '📁 {team}',
+  'setup.approvers_save': '💾 Save',
+  'setup.approvers_cancel': '✖️ Cancel',
+  'setup.approvers_saved': '✅ Approvers updated.',
+  'setup.approvers_cancelled': 'Cancelled.',
+  'setup.approvers_status': '🧑‍💼 Approvers: {count}',
+  'setup.approvers_env_note': 'ℹ️ Additional approvers set via MANAGER_PRESETS are not shown here.',
 
   // Worksection submenu
   'setup.ws_btn_domain': '🌐 Domain',

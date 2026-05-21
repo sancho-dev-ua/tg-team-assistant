@@ -5,10 +5,10 @@ import { config } from '../config';
 import { sendMessage, sendPhoto, editMessageText } from '../telegram';
 import { extractTask } from '../ai';
 import { sendVerificationCard, sendApprovalCard, buildCardText, buildVerificationText, buildVerificationKeyboard, performApprove, performReject, performPickProject, performPickAssignee, pendingFieldEdits, buildEditSubmenuKeyboard, applyFieldEdit, taskViewContext, buildTaskActionsReplyKeyboard, pendingProjectPick, pendingAssigneePick, performSetProject, performSetAssignee } from '../approval';
-import { sendSetupMenu, sendWsSubmenu, sendAiSubmenu, sendManagerRolesMenu, handleSetupCallback, applySetupInput, pendingSetup, pendingManagerRoles } from './setup';
+import { sendSetupMenu, sendWsSubmenu, sendAiSubmenu, sendApproversTeamsMenu, sendApproversMembersMenu, handleSetupCallback, applySetupInput, pendingSetup, pendingApprovers, pendingApproverLabels } from './setup';
 import { handleTeam, handleTasks, handleChats, handlePending, handleSync } from './admin';
 import { computeRoleFromWs } from './admin';
-import { getSettings } from '../settings';
+
 import { t } from '../i18n';
 
 // Set at startup via setBotInfo()
@@ -47,8 +47,7 @@ async function upsertUser(from: NonNullable<Message['from']>) {
   }
 
   // New user or still UNASSIGNED — try to assign from WS cache
-  const settings = await getSettings();
-  const role = await computeRoleFromWs(from.username, settings.wsManagerRoles);
+  const role = await computeRoleFromWs(from.username);
   const roleJustAssigned = role !== 'UNASSIGNED';
 
   const user = await db.sharedUser.upsert({
@@ -97,9 +96,9 @@ for (const lang of ['uk', 'en'] as const) {
   MENU_BTN_MAP[t('setup.btn_ai', lang)] = 'setup:ai';
   MENU_BTN_MAP[t('setup.btn_scan', lang)] = 'setup:scan';
   MENU_BTN_MAP[t('setup.btn_testws', lang)] = 'setup:testws';
-  MENU_BTN_MAP[t('setup.btn_manager_roles', lang)] = 'setup:mgrroles';
-  MENU_BTN_MAP[t('setup.mgrrole_btn_save', lang)] = 'setup:savemgrroles';
-  MENU_BTN_MAP[t('setup.mgrrole_btn_cancel', lang)] = 'setup:cancelmgrroles';
+  MENU_BTN_MAP[t('setup.btn_approvers', lang)] = 'setup:approvers';
+  MENU_BTN_MAP[t('setup.approvers_save', lang)] = 'setup:saveapprovers';
+  MENU_BTN_MAP[t('setup.approvers_cancel', lang)] = 'setup:cancelapprovers';
   MENU_BTN_MAP[t('setup.ws_btn_domain', lang)] = 'setup:ws:domain';
   MENU_BTN_MAP[t('setup.ws_btn_key', lang)] = 'setup:ws:key';
   MENU_BTN_MAP[t('setup.ai_btn_anthropic', lang)] = 'setup:ai:anthropic';
@@ -566,15 +565,35 @@ export async function handleMessage(update: Update): Promise<void> {
 
   // ── Reply keyboard menu button ────────────────────────────────────────────
   if (isPrivate) {
-    // Role-toggle button (✅/☐ prefix) when manager-roles keyboard is active
-    if (isAdmin && pendingManagerRoles.has(Number(config.adminTelegramId))) {
-      if (text.startsWith('✅ ') || text.startsWith('☐ ')) {
-        const roleName = text.slice(2);
-        const selected = pendingManagerRoles.get(Number(config.adminTelegramId))!;
-        if (selected.has(roleName)) selected.delete(roleName);
-        else selected.add(roleName);
+    // Approver menu button handler when approvers keyboard is active
+    if (isAdmin && pendingApprovers.has(Number(config.adminTelegramId))) {
+      const adminKey = Number(config.adminTelegramId);
+      const labels = pendingApproverLabels.get(adminKey);
+      const entry = labels?.get(text);
+      if (entry) {
         const { user } = await upsertUser(from);
-        await sendManagerRolesMenu(BigInt(msg.chat.id), user.language as Lang);
+        const lang = user.language as Lang;
+        const chatId = BigInt(msg.chat.id);
+        const state = pendingApprovers.get(adminKey)!;
+
+        if (entry.type === 'back') {
+          if (state.step === 'members' && state.totalTeams > 1) {
+            await sendApproversTeamsMenu(chatId, lang);
+          } else {
+            pendingApprovers.delete(adminKey);
+            pendingApproverLabels.delete(adminKey);
+            await sendSetupMenu(chatId, lang);
+          }
+        } else if (entry.type === 'team') {
+          await sendApproversMembersMenu(chatId, entry.wsGroupId, lang);
+        } else if (entry.type === 'member') {
+          const { wsGroupId, wsUserId } = entry;
+          const groupSet = state.selected.get(wsGroupId) ?? new Set<string>();
+          if (groupSet.has(wsUserId)) groupSet.delete(wsUserId);
+          else groupSet.add(wsUserId);
+          state.selected.set(wsGroupId, groupSet);
+          await sendApproversMembersMenu(chatId, wsGroupId, lang);
+        }
         return;
       }
     }
@@ -599,9 +618,9 @@ export async function handleMessage(update: Update): Promise<void> {
         else if (menuAction === 'setup:ai:openai' && isAdmin)   { await handleSetupCallback(undefined, 'task:setup:ai:openai'); }
         else if (menuAction === 'setup:scan' && isAdmin)        { await handleSetupCallback(undefined, 'task:setup:scan'); }
         else if (menuAction === 'setup:testws' && isAdmin)      { await handleSetupCallback(undefined, 'task:setup:testws'); }
-        else if (menuAction === 'setup:mgrroles' && isAdmin)    { await handleSetupCallback(undefined, 'task:setup:mgrroles'); }
-        else if (menuAction === 'setup:savemgrroles' && isAdmin)   { await handleSetupCallback(undefined, 'task:setup:savemgrroles'); }
-        else if (menuAction === 'setup:cancelmgrroles' && isAdmin) { await handleSetupCallback(undefined, 'task:setup:cancelmgrroles'); }
+        else if (menuAction === 'setup:approvers' && isAdmin)       { await handleSetupCallback(undefined, 'task:setup:approvers'); }
+        else if (menuAction === 'setup:saveapprovers' && isAdmin)   { await handleSetupCallback(undefined, 'task:setup:saveapprovers'); }
+        else if (menuAction === 'setup:cancelapprovers' && isAdmin) { await handleSetupCallback(undefined, 'task:setup:cancelapprovers'); }
         else if (menuAction === 'home')    { taskViewContext.delete(fromId); await sendReplyKeyboard(chatId, user.role, isAdmin, lang); }
         else if (menuAction === 'task:approve') {
           const taskId = taskViewContext.get(fromId);
