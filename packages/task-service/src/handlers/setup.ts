@@ -2,7 +2,7 @@ import { db } from '@tg-team-assistant/shared';
 import type { Lang } from '@tg-team-assistant/shared';
 import { config } from '../config';
 import { getSettings, updateSettings } from '../settings';
-import { getProjects, getMembers } from '../worksection';
+import { getProjects, getMembers, getGroups } from '../worksection';
 import { restartScheduler } from '../scheduler';
 import { sendMessage, deleteMessage, answerCallbackQuery } from '../telegram';
 import { getAdminLang } from '../approval';
@@ -33,33 +33,82 @@ function timeToCron(input: string): string | null {
   return `${m} ${h} * * *`;
 }
 
-// ── Pending manager-role selection (in-memory until Save) ─────────────────────
-// adminId → Set of toggled WS roles
-export const pendingManagerRoles = new Map<number, Set<string>>();
+// ── Pending approver selection (in-memory until Save) ─────────────────────────
 
-export async function sendManagerRolesMenu(chatId: bigint | number, lang: Lang): Promise<boolean> {
-  const wsRoleRows = await db.taskWsUserCache.findMany({
-    where: { wsRole: { not: null } },
-    select: { wsRole: true },
-    distinct: ['wsRole'],
-    orderBy: { wsRole: 'asc' },
-  });
-  if (wsRoleRows.length === 0) return false;
-  const wsRoles = wsRoleRows.map((r) => r.wsRole as string);
-  const selected = pendingManagerRoles.get(Number(config.adminTelegramId)) ?? new Set<string>();
-  await sendMessage(chatId, t('setup.mgrrole_choose', lang), {
-    reply_markup: {
-      keyboard: [
-        ...wsRoles.map((role) => [{ text: `${selected.has(role) ? '✅' : '☐'} ${role}` }]),
-        [
-          { text: t('setup.mgrrole_btn_save', lang) },
-          { text: t('setup.mgrrole_btn_cancel', lang) },
-        ],
-      ],
-      resize_keyboard: true,
-    },
-  });
-  return true;
+interface ApproverPendingState {
+  step: 'teams' | 'members';
+  currentGroupId?: string;
+  totalTeams: number;
+  selected: Map<string, Set<string>>;           // wsGroupId → Set<wsUserId>
+  groups: Array<{ id: number; title: string }>;
+  membersByGroup: Map<string, Array<{ id: number; name: string }>>;
+}
+
+type ApproverLabelEntry =
+  | { type: 'team'; wsGroupId: string }
+  | { type: 'member'; wsGroupId: string; wsUserId: string }
+  | { type: 'back' };
+
+export const pendingApprovers = new Map<number, ApproverPendingState>();
+export const pendingApproverLabels = new Map<number, Map<string, ApproverLabelEntry>>();
+
+export async function sendApproversTeamsMenu(chatId: bigint | number, lang: Lang): Promise<void> {
+  const adminKey = Number(config.adminTelegramId);
+  const state = pendingApprovers.get(adminKey)!;
+  const labels = new Map<string, ApproverLabelEntry>();
+  const rows: { text: string }[][] = [];
+
+  for (const grp of state.groups) {
+    const groupIdStr = String(grp.id);
+    const count = state.selected.get(groupIdStr)?.size ?? 0;
+    const label = count > 0 ? `${grp.title} (${count})` : grp.title;
+    labels.set(label, { type: 'team', wsGroupId: groupIdStr });
+    rows.push([{ text: label }]);
+  }
+  labels.set(t('nav.btn_back', lang), { type: 'back' });
+  rows.push([{ text: t('nav.btn_back', lang) }]);
+
+  state.step = 'teams';
+  state.currentGroupId = undefined;
+  pendingApproverLabels.set(adminKey, labels);
+
+  let text = t('setup.approvers_title', lang);
+  if (config.managerPresets.length > 0) text += '\n\n' + t('setup.approvers_env_note', lang);
+  await sendMessage(chatId, text, { reply_markup: { keyboard: rows, resize_keyboard: true } });
+}
+
+export async function sendApproversMembersMenu(chatId: bigint | number, groupId: string, lang: Lang): Promise<void> {
+  const adminKey = Number(config.adminTelegramId);
+  const state = pendingApprovers.get(adminKey)!;
+  const labels = new Map<string, ApproverLabelEntry>();
+  const rows: { text: string }[][] = [];
+
+  const members = state.membersByGroup.get(groupId) ?? [];
+  const groupSelected = state.selected.get(groupId) ?? new Set<string>();
+
+  for (const m of members) {
+    const wsUserId = String(m.id);
+    const isSelected = groupSelected.has(wsUserId);
+    const label = `${isSelected ? '✅' : '☐'} ${m.name}`;
+    labels.set(label, { type: 'member', wsGroupId: groupId, wsUserId });
+    rows.push([{ text: label }]);
+  }
+
+  labels.set(t('nav.btn_back', lang), { type: 'back' });
+  rows.push([
+    { text: t('setup.approvers_save', lang) },
+    { text: t('nav.btn_back', lang) },
+  ]);
+
+  state.step = 'members';
+  state.currentGroupId = groupId;
+  pendingApproverLabels.set(adminKey, labels);
+
+  const grp = state.groups.find((g) => String(g.id) === groupId);
+  const text = grp
+    ? t('setup.approvers_team_section', lang, { team: grp.title })
+    : t('setup.approvers_title', lang);
+  await sendMessage(chatId, text, { reply_markup: { keyboard: rows, resize_keyboard: true } });
 }
 
 // ── Pending setup state ───────────────────────────────────────────────────────
@@ -149,7 +198,7 @@ export async function sendSetupMenu(chatId: bigint | number, lang: Lang): Promis
           { text: t('setup.btn_testws', lang) },
         ],
         [
-          { text: t('setup.btn_manager_roles', lang) },
+          { text: t('setup.btn_approvers', lang) },
         ],
         [
           { text: t('nav.btn_menu', lang) },
@@ -232,38 +281,85 @@ export async function handleSetupCallback(
     return;
   }
 
-  // task:setup:mgrroles — open WS role selection with pending state
-  if (data === 'task:setup:mgrroles') {
+  // task:setup:approvers — open per-team approver selection
+  if (data === 'task:setup:approvers') {
+    if (callbackQueryId) await answerCallbackQuery(callbackQueryId);
     const settings = await getSettings();
-    pendingManagerRoles.set(Number(adminId), new Set(settings.wsManagerRoles));
-    const sent = await sendManagerRolesMenu(adminId, lang);
-    if (!sent) {
-      pendingManagerRoles.delete(Number(adminId));
-      if (callbackQueryId) await answerCallbackQuery(callbackQueryId, t('setup.mgrrole_no_roles', lang));
-      else await sendMessage(adminId, t('setup.mgrrole_no_roles', lang));
-    } else if (callbackQueryId) {
-      await answerCallbackQuery(callbackQueryId);
+    if (!settings.wsDomain) {
+      await sendMessage(adminId, t('setup.approvers_no_ws', lang));
+      return;
+    }
+    try {
+      const [groups, members] = await Promise.all([getGroups(), getMembers()]);
+
+      const groupTitleToId = new Map(groups.map((g) => [g.title.toLowerCase(), g.id]));
+      const membersByGroup = new Map<string, Array<{ id: number; name: string }>>();
+      for (const g of groups) membersByGroup.set(String(g.id), []);
+      for (const m of members) {
+        const gId = m.group ? groupTitleToId.get(m.group.toLowerCase()) : undefined;
+        if (gId != null) {
+          const list = membersByGroup.get(String(gId)) ?? [];
+          list.push({ id: m.id, name: m.name });
+          membersByGroup.set(String(gId), list);
+        }
+      }
+
+      const dbApprovers = await db.teamApprover.findMany();
+      const selected = new Map<string, Set<string>>();
+      for (const a of dbApprovers) {
+        const set = selected.get(a.wsGroupId) ?? new Set<string>();
+        set.add(a.wsUserId);
+        selected.set(a.wsGroupId, set);
+      }
+
+      const nonEmptyGroups = groups.filter((g) => (membersByGroup.get(String(g.id)) ?? []).length > 0);
+
+      const adminKey = Number(adminId);
+      pendingApprovers.set(adminKey, {
+        step: 'teams',
+        totalTeams: nonEmptyGroups.length,
+        selected,
+        groups: nonEmptyGroups.map((g) => ({ id: g.id, title: g.title })),
+        membersByGroup,
+      });
+
+      if (groups.length === 1) {
+        await sendApproversMembersMenu(adminId, String(groups[0].id), lang);
+      } else {
+        await sendApproversTeamsMenu(adminId, lang);
+      }
+    } catch (err) {
+      await sendMessage(adminId, t('setup.approvers_fetch_error', lang, { error: String(err) }, true));
     }
     return;
   }
 
-  // task:setup:savemgrroles — commit pending selection to DB and return to setup menu
-  if (data === 'task:setup:savemgrroles') {
+  // task:setup:saveapprovers — commit pending selection to DB
+  if (data === 'task:setup:saveapprovers') {
     const adminKey = Number(adminId);
-    const selected = pendingManagerRoles.get(adminKey) ?? new Set<string>();
-    pendingManagerRoles.delete(adminKey);
-    await updateSettings({ wsManagerRoles: [...selected] });
-    if (callbackQueryId) await answerCallbackQuery(callbackQueryId, t('setup.mgrrole_saved', lang));
-    else await sendMessage(adminId, t('setup.mgrrole_saved', lang));
+    const pending = pendingApprovers.get(adminKey);
+    pendingApprovers.delete(adminKey);
+    pendingApproverLabels.delete(adminKey);
+    if (pending) {
+      await db.teamApprover.deleteMany();
+      const creates: { wsGroupId: string; wsUserId: string }[] = [];
+      for (const [wsGroupId, wsUserIds] of pending.selected) {
+        for (const wsUserId of wsUserIds) creates.push({ wsGroupId, wsUserId });
+      }
+      if (creates.length > 0) await db.teamApprover.createMany({ data: creates });
+    }
+    if (callbackQueryId) await answerCallbackQuery(callbackQueryId, t('setup.approvers_saved', lang));
+    else await sendMessage(adminId, t('setup.approvers_saved', lang));
     await sendSetupMenu(adminId, lang);
     return;
   }
 
-  // task:setup:cancelmgrroles — discard pending selection and return to setup menu
-  if (data === 'task:setup:cancelmgrroles') {
-    pendingManagerRoles.delete(Number(adminId));
-    if (callbackQueryId) await answerCallbackQuery(callbackQueryId, t('setup.mgrrole_cancelled', lang));
-    else await sendMessage(adminId, t('setup.mgrrole_cancelled', lang));
+  // task:setup:cancelapprovers — discard pending selection
+  if (data === 'task:setup:cancelapprovers') {
+    pendingApprovers.delete(Number(adminId));
+    pendingApproverLabels.delete(Number(adminId));
+    if (callbackQueryId) await answerCallbackQuery(callbackQueryId, t('setup.approvers_cancelled', lang));
+    else await sendMessage(adminId, t('setup.approvers_cancelled', lang));
     await sendSetupMenu(adminId, lang);
     return;
   }

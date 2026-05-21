@@ -6,7 +6,6 @@ export type AIProvider = 'anthropic' | 'openai';
 export interface RuntimeSettings {
   wsDomain: string;
   wsAdminKey: string;
-  wsManagerRoles: string[];  // WS role values that map to bot MANAGER
   aiProvider: AIProvider;
   aiModel: string;
   aiApiKey: string;
@@ -15,9 +14,8 @@ export interface RuntimeSettings {
 }
 
 type UpdatePayload = Partial<
-  Omit<RuntimeSettings, 'aiProvider' | 'wsManagerRoles'> & {
+  Omit<RuntimeSettings, 'aiProvider'> & {
     aiProvider?: string;
-    wsManagerRoles?: string[];
   }
 >;
 
@@ -45,7 +43,6 @@ export async function getSettings(): Promise<RuntimeSettings> {
   return {
     wsDomain: s?.wsDomain || config.wsDomain,
     wsAdminKey: s?.wsAdminKey || config.wsAdminKey,
-    wsManagerRoles: s?.wsManagerRoles ? JSON.parse(s.wsManagerRoles) as string[] : [],
     aiProvider: ai.provider,
     aiModel: s?.aiModel || ai.model,
     aiApiKey: ai.key,
@@ -55,14 +52,9 @@ export async function getSettings(): Promise<RuntimeSettings> {
 }
 
 export async function updateSettings(data: UpdatePayload): Promise<void> {
-  const { wsManagerRoles, ...rest } = data;
-  const dbData = {
-    ...rest,
-    ...(wsManagerRoles !== undefined ? { wsManagerRoles: JSON.stringify(wsManagerRoles) } : {}),
-  };
   await db.botSettings.upsert({
     where: { id: 1 },
-    update: dbData,
-    create: { id: 1, ...dbData },
+    update: data,
+    create: { id: 1, ...data },
   });
 }

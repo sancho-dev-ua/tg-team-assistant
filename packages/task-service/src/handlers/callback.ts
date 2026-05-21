@@ -37,6 +37,9 @@ export async function handleCallback(update: Update): Promise<void> {
     cq.data.startsWith('task:vsetproject:') ||
     cq.data.startsWith('task:vpickassignee:') ||
     cq.data.startsWith('task:vsetassignee:') ||
+    cq.data.startsWith('task:vpickapprover:') ||
+    cq.data.startsWith('task:vsetapprover:') ||
+    cq.data.startsWith('task:vallapprovers:') ||
     cq.data.startsWith('task:vcard:')
   ) {
     await handleVerificationCallback(cq.id, cq.data, fromId);

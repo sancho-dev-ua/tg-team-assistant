@@ -11,6 +11,8 @@ function makeTask(overrides: Partial<TaskApproval> = {}): TaskApproval {
     wsProjectName: null,
     wsAssigneeEmail: null,
     wsAssigneeName: null,
+    approverWsUserId: null,
+    approverName: null,
     dateStart: null,
     dateEnd: null,
     priority: null,
