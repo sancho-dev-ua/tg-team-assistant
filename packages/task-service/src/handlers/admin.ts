@@ -6,37 +6,39 @@ import { getAdminLang } from '../approval';
 import { getAllApprovers } from '../approvers';
 import { t } from '../i18n';
 
+// managerId → (display name → WS email) — cleared when manager leaves team view
+export const teamMemberLabels = new Map<bigint, Map<string, string>>();
+
 // ── /team ─────────────────────────────────────────────────────────────────────
 
-export async function handleTeam(chatId: bigint | number, lang: Lang): Promise<void> {
-  const members = await db.sharedUser.findMany({
-    where: { role: { not: 'UNASSIGNED' } },
-    orderBy: [{ role: 'asc' }, { firstName: 'asc' }],
-  });
+export async function handleTeam(
+  chatId: bigint | number,
+  lang: Lang,
+  fromId: bigint,
+  isManager: boolean,
+): Promise<void> {
+  const wsUsers = await db.taskWsUserCache.findMany({ orderBy: { name: 'asc' } });
 
-  if (members.length === 0) {
+  if (wsUsers.length === 0) {
     await sendMessage(chatId, t('admin.team_empty', lang));
     return;
   }
 
-  const roleKey: Record<string, string> = {
-    ADMIN: 'admin.team_entry_admin',
-    MANAGER: 'admin.team_entry_manager',
-    TEAM_MEMBER: 'admin.team_entry_member',
-    CLIENT_MEMBER: 'admin.team_entry_client',
-  };
-
-  const lines = members.map((m) => {
-    const nameDisplay = [m.firstName, m.username ? `@${m.username}` : null]
-      .filter(Boolean)
-      .join(' ');
-    const key = roleKey[m.role] ?? 'admin.team_entry_member';
-    return t(key, lang, { name: nameDisplay });
-  });
-
-  await sendMessage(chatId, t('admin.team_title', lang, { members: lines.join('\n') }), {
-    reply_markup: backReplyKeyboard(lang),
-  });
+  if (isManager) {
+    const labels = new Map<string, string>();
+    const rows: { text: string }[][] = wsUsers.map((u) => {
+      labels.set(u.name, u.email);
+      return [{ text: u.name }];
+    });
+    rows.push([{ text: t('nav.btn_menu', lang) }]);
+    teamMemberLabels.set(fromId, labels);
+    await sendMessage(chatId, t('admin.team_title_select', lang), {
+      reply_markup: { keyboard: rows, resize_keyboard: true },
+    });
+  } else {
+    const lines = wsUsers.map((u) => `• ${u.name}`);
+    await sendMessage(chatId, t('admin.team_title', lang, { members: lines.join('\n') }));
+  }
 }
 
 // ── /tasks ────────────────────────────────────────────────────────────────────
@@ -82,9 +84,7 @@ export async function handleChats(chatId: bigint | number, lang: Lang): Promise<
     return t('admin.chat_entry', lang, { title, ws });
   });
 
-  await sendMessage(chatId, t('admin.chats_title', lang, { list: lines.join('\n') }), {
-    reply_markup: backReplyKeyboard(lang),
-  });
+  await sendMessage(chatId, t('admin.chats_title', lang, { list: lines.join('\n') }));
 }
 
 // ── /pending — list UNASSIGNED users ─────────────────────────────────────────

@@ -6,8 +6,9 @@ import { sendMessage, sendPhoto, editMessageText } from '../telegram';
 import { extractTask } from '../ai';
 import { sendVerificationCard, sendApprovalCard, buildCardText, buildVerificationText, buildVerificationKeyboard, performApprove, performReject, performPickProject, performPickAssignee, pendingFieldEdits, buildEditSubmenuKeyboard, applyFieldEdit, taskViewContext, buildTaskActionsReplyKeyboard, pendingProjectPick, pendingAssigneePick, performSetProject, performSetAssignee } from '../approval';
 import { sendSetupMenu, sendWsSubmenu, sendAiSubmenu, sendApproversTeamsMenu, sendApproversMembersMenu, handleSetupCallback, applySetupInput, pendingSetup, pendingApprovers, pendingApproverLabels } from './setup';
-import { handleTeam, handleTasks, handleChats, handlePending, handleSync } from './admin';
+import { handleTeam, handleTasks, handleChats, handlePending, handleSync, teamMemberLabels } from './admin';
 import { computeRoleFromWs } from './admin';
+import { handleMyTasks, handleMemberTasks } from './tasks';
 
 import { t } from '../i18n';
 
@@ -97,6 +98,7 @@ for (const lang of ['uk', 'en'] as const) {
   MENU_BTN_MAP[t('setup.btn_scan', lang)] = 'setup:scan';
   MENU_BTN_MAP[t('setup.btn_testws', lang)] = 'setup:testws';
   MENU_BTN_MAP[t('setup.btn_approvers', lang)] = 'setup:approvers';
+  MENU_BTN_MAP[t('menu.btn_my_tasks', lang)] = 'my_tasks';
   MENU_BTN_MAP[t('setup.approvers_save', lang)] = 'setup:saveapprovers';
   MENU_BTN_MAP[t('setup.approvers_cancel', lang)] = 'setup:cancelapprovers';
   MENU_BTN_MAP[t('setup.ws_btn_domain', lang)] = 'setup:ws:domain';
@@ -114,25 +116,27 @@ export async function sendReplyKeyboard(
   isAdmin: boolean,
   lang: Lang,
 ): Promise<void> {
-  if (!isManagerLevel(role, isAdmin)) return;
+  if (role === 'UNASSIGNED') return;
+
+  const rows: { text: string }[][] = [];
+
+  if (isManagerLevel(role, isAdmin)) {
+    rows.push([
+      { text: t('menu.btn_tasks', lang) },
+      { text: t('menu.btn_team', lang) },
+      { text: t('menu.btn_chats', lang) },
+    ]);
+    rows.push([
+      { text: t('menu.btn_pending', lang) },
+      { text: t('menu.btn_sync', lang) },
+      ...(isAdmin ? [{ text: t('menu.btn_setup', lang) }] : []),
+    ]);
+  }
+
+  rows.push([{ text: t('menu.btn_my_tasks', lang) }]);
 
   await sendMessage(chatId, t('menu.title', lang), {
-    reply_markup: {
-      keyboard: [
-        [
-          { text: t('menu.btn_tasks', lang) },
-          { text: t('menu.btn_team', lang) },
-          { text: t('menu.btn_chats', lang) },
-        ],
-        [
-          { text: t('menu.btn_pending', lang) },
-          { text: t('menu.btn_sync', lang) },
-          ...(isAdmin ? [{ text: t('menu.btn_setup', lang) }] : []),
-        ],
-      ],
-      resize_keyboard: true,
-      persistent: true,
-    },
+    reply_markup: { keyboard: rows, resize_keyboard: true, persistent: true },
   });
 }
 
@@ -301,7 +305,7 @@ export async function handleMessage(update: Update): Promise<void> {
     }
 
     const chatId = BigInt(msg.chat.id);
-    if (text.startsWith('/team'))         { await handleTeam(chatId, lang); }
+    if (text.startsWith('/team'))         { await handleTeam(chatId, lang, fromId, isManagerLevel(user.role, isAdmin)); }
     else if (text.startsWith('/tasks'))   { await handleTasks(chatId, lang); }
     else if (text.startsWith('/chats'))   { await handleChats(chatId, lang); }
     else if (text.startsWith('/pending')) { await handlePending(chatId, lang); }
@@ -598,6 +602,19 @@ export async function handleMessage(update: Update): Promise<void> {
       }
     }
 
+    // ── Team member button intercept (manager viewing team task list) ─────────
+    if (teamMemberLabels.has(fromId)) {
+      const labels = teamMemberLabels.get(fromId)!;
+      const email = labels.get(text);
+      if (email) {
+        const { user } = await upsertUser(from);
+        const lang = user.language as Lang;
+        await handleMemberTasks(BigInt(msg.chat.id), email, text, lang);
+        return;
+      }
+      if (!MENU_BTN_MAP[text]) teamMemberLabels.delete(fromId);
+    }
+
     const menuAction = MENU_BTN_MAP[text];
     if (menuAction) {
       const { user } = await upsertUser(from);
@@ -605,7 +622,7 @@ export async function handleMessage(update: Update): Promise<void> {
       if (isManagerLevel(user.role, isAdmin)) {
         const chatId = BigInt(msg.chat.id);
         if (menuAction === 'tasks')        { await handleTasks(chatId, lang); }
-        else if (menuAction === 'team')    { await handleTeam(chatId, lang); }
+        else if (menuAction === 'team')    { await handleTeam(chatId, lang, fromId, isManagerLevel(user.role, isAdmin)); }
         else if (menuAction === 'chats')   { await handleChats(chatId, lang); }
         else if (menuAction === 'pending') { await handlePending(chatId, lang); }
         else if (menuAction === 'sync')    { await handleSync(chatId, lang); await sendReplyKeyboard(chatId, user.role, isAdmin, lang); }
@@ -621,7 +638,7 @@ export async function handleMessage(update: Update): Promise<void> {
         else if (menuAction === 'setup:approvers' && isAdmin)       { await handleSetupCallback(undefined, 'task:setup:approvers'); }
         else if (menuAction === 'setup:saveapprovers' && isAdmin)   { await handleSetupCallback(undefined, 'task:setup:saveapprovers'); }
         else if (menuAction === 'setup:cancelapprovers' && isAdmin) { await handleSetupCallback(undefined, 'task:setup:cancelapprovers'); }
-        else if (menuAction === 'home')    { taskViewContext.delete(fromId); await sendReplyKeyboard(chatId, user.role, isAdmin, lang); }
+        else if (menuAction === 'home')    { taskViewContext.delete(fromId); teamMemberLabels.delete(fromId); await sendReplyKeyboard(chatId, user.role, isAdmin, lang); }
         else if (menuAction === 'task:approve') {
           const taskId = taskViewContext.get(fromId);
           if (taskId) {
@@ -659,6 +676,11 @@ export async function handleMessage(update: Update): Promise<void> {
           const taskId = taskViewContext.get(fromId);
           if (taskId) { await performPickAssignee(taskId, fromId, lang); }
         }
+      }
+      if (menuAction === 'my_tasks') {
+        const { user } = await upsertUser(from);
+        const lang = user.language as Lang;
+        await handleMyTasks(BigInt(msg.chat.id), fromId, lang);
       }
       return;
     }

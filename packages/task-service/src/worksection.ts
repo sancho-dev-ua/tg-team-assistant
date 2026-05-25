@@ -66,6 +66,21 @@ export async function getGroups(): Promise<WsGroup[]> {
   return res.data ?? [];
 }
 
+export interface WsTask {
+  id: number;
+  name: string;
+  status: 'active' | 'done';
+  priority: string;  // "1"–"10", higher = more urgent
+  user_to: { id: number; email: string; name: string };
+  project: { id: number; name: string };
+  date_end?: string;  // "YYYY-MM-DD"
+}
+
+export async function getMemberTasks(email: string): Promise<WsTask[]> {
+  const res = await wsCall<WsListResponse<WsTask>>('search_tasks', { email_user_to: email });
+  return (res.data ?? []).filter((t) => t.status === 'active');
+}
+
 /** Extract @username from a WS Telegram URL like tg://resolve?domain=@Username */
 function parseTelegramUsername(member: WsMember): string | null {
   const chats = member.services?.chats;

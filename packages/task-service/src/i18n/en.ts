@@ -109,8 +109,9 @@ export const en: Record<string, string> = {
 
   // Admin commands
   'admin.only': '⛔ This command is available to managers only.',
-  'admin.team_title': '👥 <b>Bot team</b>\n\n{members}',
-  'admin.team_empty': 'No managers or administrators assigned.',
+  'admin.team_title': '👥 <b>Team</b>\n\n{members}',
+  'admin.team_title_select': '👥 <b>Team</b>\n\nSelect a member to view their tasks:',
+  'admin.team_empty': 'Team is empty.',
   'admin.team_entry_admin': '🔑 Admin — {name}',
   'admin.team_entry_manager': '👤 Manager — {name}',
   'admin.team_entry_member': '👤 Member — {name}',
@@ -131,6 +132,22 @@ export const en: Record<string, string> = {
   'admin.user_deleted': '✅ User removed',
   'admin.sync_started': '🔄 Syncing roles from Worksection…',
   'admin.sync_done': '✅ Sync complete. {count} user(s) updated.',
+
+  // Task list (WS tasks for a member)
+  'menu.btn_my_tasks': '📋 My Tasks',
+  'tasks.title_mine': '📋 <b>My Tasks</b>',
+  'tasks.title_member': '📋 <b>Tasks: {name}</b>',
+  'tasks.empty': '✅ No active tasks.',
+  'tasks.no_ws_link': '⚠️ Your account is not linked to Worksection.',
+  'tasks.overdue': '🔴 Overdue',
+  'tasks.due_today': '🟡 Today',
+  'tasks.due_days': '📅 {days}d',
+  'tasks.due_date': '📅 {date}',
+  'tasks.no_deadline': '—',
+  'tasks.priority_high': '⚡⚡⚡',
+  'tasks.priority_medium': '⚡⚡',
+  'tasks.priority_low': '⚡',
+  'tasks.ws_error': '❌ Failed to fetch tasks. Please try again.',
 
   // Navigation
   'nav.btn_back': '← Back',

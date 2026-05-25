@@ -105,7 +105,7 @@ export async function handleCallback(update: Update): Promise<void> {
     const userRole = userRow?.role ?? 'MANAGER';
     const cmd = cq.data.slice(5); // strip 'menu:'
     if (cmd === 'tasks')        { await handleTasks(fromId, userLang); }
-    else if (cmd === 'team')    { await handleTeam(fromId, userLang); }
+    else if (cmd === 'team')    { await handleTeam(fromId, userLang, fromId, userRole === 'ADMIN' || userRole === 'MANAGER' || fromId === config.adminTelegramId); }
     else if (cmd === 'chats')   { await handleChats(fromId, userLang); }
     else if (cmd === 'pending') { await handlePending(fromId, userLang); }
     else if (cmd === 'sync')    { await handleSync(fromId, userLang); }

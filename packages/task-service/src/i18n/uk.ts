@@ -109,8 +109,9 @@ export const uk: Record<string, string> = {
 
   // Admin commands
   'admin.only': '⛔ Ця команда доступна лише менеджерам.',
-  'admin.team_title': '👥 <b>Команда бота</b>\n\n{members}',
-  'admin.team_empty': 'Немає призначених менеджерів або адміністраторів.',
+  'admin.team_title': '👥 <b>Команда</b>\n\n{members}',
+  'admin.team_title_select': '👥 <b>Команда</b>\n\nОберіть учасника для перегляду завдань:',
+  'admin.team_empty': 'Команда порожня.',
   'admin.team_entry_admin': '🔑 Admin — {name}',
   'admin.team_entry_manager': '👤 Manager — {name}',
   'admin.team_entry_member': '👤 Member — {name}',
@@ -131,6 +132,22 @@ export const uk: Record<string, string> = {
   'admin.user_deleted': '✅ Користувача видалено',
   'admin.sync_started': '🔄 Синхронізую ролі з Worksection…',
   'admin.sync_done': '✅ Синхронізацію завершено. Оновлено: {count}.',
+
+  // Task list (WS tasks for a member)
+  'menu.btn_my_tasks': '📋 Мої завдання',
+  'tasks.title_mine': '📋 <b>Мої завдання</b>',
+  'tasks.title_member': '📋 <b>Завдання: {name}</b>',
+  'tasks.empty': '✅ Немає активних завдань.',
+  'tasks.no_ws_link': '⚠️ Ваш акаунт не пов\'язано з Worksection.',
+  'tasks.overdue': '🔴 Протерміновано',
+  'tasks.due_today': '🟡 Сьогодні',
+  'tasks.due_days': '📅 {days} дн.',
+  'tasks.due_date': '📅 {date}',
+  'tasks.no_deadline': '—',
+  'tasks.priority_high': '⚡⚡⚡',
+  'tasks.priority_medium': '⚡⚡',
+  'tasks.priority_low': '⚡',
+  'tasks.ws_error': '❌ Помилка отримання завдань. Спробуйте пізніше.',
 
   // Navigation
   'nav.btn_back': '← Назад',
